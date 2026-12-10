@@ -45,6 +45,8 @@ interface Ctx {
   completarIngreso: (correo: string, contratoId: string, tokenSeleccion: string) => Promise<void>
   registrar: (d: DatosRegistro) => Promise<{ mensaje: string; verificar: boolean }>
   activar: (correo: string, clave: string) => Promise<string>
+  /** ¿El correo ya tiene cuenta CycloNet en Authoriza? null si no se pudo consultar. */
+  existeCuenta: (correo: string) => Promise<boolean | null>
   salir: () => void
 }
 
@@ -132,11 +134,20 @@ export function SesionProvider({ children }: { children: React.ReactNode }) {
     } catch (e) { throw traducir(e, 'activar') }
   }, [])
 
+  const existeCuenta = useCallback(async (correo: string) => {
+    try {
+      const r = await pedir<{ exists?: boolean }>('/auth/check-email', { email: normal(correo) })
+      return typeof r?.exists === 'boolean' ? r.exists : null
+    } catch {
+      return null // sin respuesta: se sigue con el registro y Authoriza decide
+    }
+  }, [])
+
   const salir = useCallback(() => guardar(null), [guardar])
 
   const valor: Ctx = {
     listo, token, correo: carga?.email ?? '', conectado: !!carga,
-    ingresar, completarIngreso, registrar, activar, salir,
+    ingresar, completarIngreso, registrar, activar, existeCuenta, salir,
   }
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>
 }
