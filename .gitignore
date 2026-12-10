@@ -7,3 +7,17 @@ coverage/
 !.env.example
 *.log
 .DS_Store
+
+# Next.js
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# PWA generado al compilar
+public/sw.js
+public/sw.js.map
+public/workbox-*.js
+public/workbox-*.js.map
+public/swe-worker-*.js
+public/fallback-*.js

@@ -1,0 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { -webkit-tap-highlight-color: transparent; }
+  body {
+    @apply bg-fondo text-tinta antialiased;
+    font-feature-settings: 'ss01', 'cv11';
+    overscroll-behavior-y: none;
+  }
+  ::selection { @apply bg-cian/25; }
+}
+
+@layer utilities {
+  .sin-barra { scrollbar-width: none; }
+  .sin-barra::-webkit-scrollbar { display: none; }
+  .seguro-abajo { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+  .numeros { font-variant-numeric: tabular-nums; }
+}
+
+/* Control deslizante de precio */
+input[type='range'].deslizador {
+  @apply h-2 w-full cursor-pointer appearance-none rounded-full bg-transparent;
+}
+input[type='range'].deslizador::-webkit-slider-thumb {
+  @apply h-7 w-7 appearance-none rounded-full border-4 border-white bg-tinta shadow-elevada;
+  margin-top: -10px;
+}
+input[type='range'].deslizador::-webkit-slider-runnable-track { @apply h-2 rounded-full; background: transparent; }
+input[type='range'].deslizador::-moz-range-thumb { @apply h-6 w-6 rounded-full border-4 border-white bg-tinta shadow-elevada; }
