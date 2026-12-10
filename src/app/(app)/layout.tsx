@@ -1,8 +1,10 @@
 import { BarraInferior, BarraSuperior, MenuLateral } from '@/components/app/Navegacion'
+import { Protegido } from '@/components/app/Protegido'
 
 /** Armazón de la app: menú lateral en computador; barra superior e inferior en el celular. */
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
+    <Protegido>
     <div className="min-h-dvh lg:flex">
       <MenuLateral />
       <BarraSuperior />
@@ -13,5 +15,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </div>
       <BarraInferior />
     </div>
+    </Protegido>
   )
 }

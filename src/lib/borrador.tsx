@@ -16,19 +16,31 @@ export interface Borrador {
   unidades: Record<string, number>
   /** combinación de especialidades para la que ya se marcaron las sugeridas */
   precargadoPara: string | null
+  /** Marca del negocio: logo (data URL reducido) y colores del cotizador */
+  marca: Marca
   actualizado: number
 }
+
+export interface Marca {
+  logo: string | null
+  principal: string
+  acento: string
+}
+
+export const marcaVacia = (): Marca => ({ logo: null, principal: '#132D46', acento: '#08B4D6' })
 
 const CLAVE = 'kotiza-borrador-v1'
 
 export const borradorVacio = (): Borrador => ({
-  paso: 0, negocio: '', sector: null, especialidades: [], unidades: {}, precargadoPara: null, actualizado: Date.now(),
+  paso: 0, negocio: '', sector: null, especialidades: [], unidades: {}, precargadoPara: null, marca: marcaVacia(), actualizado: Date.now(),
 })
 
 function leer(): Borrador {
   try {
     const crudo = localStorage.getItem(CLAVE)
-    return crudo ? { ...borradorVacio(), ...JSON.parse(crudo) } : borradorVacio()
+    if (!crudo) return borradorVacio()
+    const b = JSON.parse(crudo)
+    return { ...borradorVacio(), ...b, marca: { ...marcaVacia(), ...(b.marca ?? {}) } }
   } catch {
     return borradorVacio()
   }

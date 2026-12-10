@@ -3,17 +3,17 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Bell, Eye, Plus, QrCode, Sparkles, Tags, X } from 'lucide-react'
+import { Bell, Eye, Palette, Plus, QrCode, Sparkles, Tags, X } from 'lucide-react'
 import { useBorrador } from '@/lib/borrador'
 import { cn } from '@/lib/formato'
 import { Logo } from '@/components/marca/Logo'
 import { useAviso } from './Aviso'
+import { LogoNegocio } from './LogoNegocio'
 import { MENU, MENU_DER, MENU_IZQ, activo, type ItemMenu } from './menu'
 
 const resorte = { type: 'spring' as const, stiffness: 420, damping: 32 }
 
-export const iniciales = (nombre: string) =>
-  (nombre.trim() ? nombre.trim().split(/\s+/).map((p) => p[0]).join('').slice(0, 2) : 'K').toUpperCase()
+export { iniciales } from './LogoNegocio'
 
 /** Acciones del botón central (las que aún no existen avisan "muy pronto"). */
 function useAcciones() {
@@ -21,6 +21,7 @@ function useAcciones() {
   const avisar = useAviso()
   return [
     { clave: 'qr', etiqueta: 'Mi QR', icono: QrCode, correr: () => avisar('Tu QR llega muy pronto') },
+    { clave: 'marca', etiqueta: 'Mi marca', icono: Palette, correr: () => router.push('/marca') },
     { clave: 'precios', etiqueta: 'Precios', icono: Tags, grande: true, correr: () => router.push('/catalogo') },
     { clave: 'vista', etiqueta: 'Vista cliente', icono: Eye, correr: () => avisar('La vista del cliente llega muy pronto') },
   ]
@@ -37,9 +38,8 @@ export function BarraSuperior() {
     <>
       <header className="fixed inset-x-0 top-0 z-50 border-b border-white/60 bg-fondo/75 pt-[env(safe-area-inset-top,0px)] backdrop-blur-xl lg:hidden">
         <div className="flex h-14 items-center justify-between px-4">
-          <Link href="/perfil" aria-label="Perfil"
-            className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-tinta to-tinta-700 text-xs font-extrabold text-white shadow-tarjeta">
-            {iniciales(borrador.negocio)}
+          <Link href="/perfil" aria-label="Perfil" className="rounded-xl shadow-tarjeta">
+            <LogoNegocio className="h-9 w-9 rounded-xl" />
           </Link>
           <Link href="/inicio" aria-label="Inicio"><Logo className="text-[22px]" /></Link>
           <button type="button" onClick={() => setAvisos((v) => !v)} aria-label="Notificaciones" aria-expanded={avisos}
@@ -225,7 +225,7 @@ export function MenuLateral() {
       </div>
 
       <Link href="/perfil" className="mt-auto flex items-center gap-3 rounded-2xl bg-white p-3 shadow-tarjeta transition-transform hover:-translate-y-0.5">
-        <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-tinta to-tinta-700 text-sm font-extrabold text-white">{iniciales(borrador.negocio)}</span>
+        <LogoNegocio className="h-10 w-10 shrink-0 rounded-xl" texto="text-sm" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-extrabold">{borrador.negocio || 'Tu negocio'}</span>
           <span className="flex items-center gap-1 text-xs font-semibold text-cian-700"><Sparkles size={12} /> Plan gratis</span>

@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronRight, Globe, Palette, RotateCcw, ShieldCheck, Sparkles, Stethoscope } from 'lucide-react'
+import { ChevronRight, ExternalLink, Globe, LogOut, Palette, ReceiptText, RotateCcw, ShieldCheck, Sparkles, Stethoscope } from 'lucide-react'
+import { useSesion } from '@/lib/sesion'
+import { config } from '@/lib/config'
 import { api } from '@/lib/api'
 import { useBorrador } from '@/lib/borrador'
 import { useCarga } from '@/lib/useCarga'
@@ -12,13 +14,14 @@ import { Boton } from '@/components/ui/Boton'
 import { Hoja } from '@/components/ui/Hoja'
 import { Cabecera } from '@/components/app/Cabecera'
 import { useAviso } from '@/components/app/Aviso'
-import { iniciales } from '@/components/app/Navegacion'
+import { LogoNegocio } from '@/components/app/LogoNegocio'
 
 export default function Perfil() {
   const { borrador: b, listo, actualizar, reiniciar } = useBorrador()
   const { datos: sector } = useCarga(b.sector ? (s) => api.sector(b.sector!, s) : null, `sector-${b.sector}`)
   const avisar = useAviso()
   const router = useRouter()
+  const sesion = useSesion()
   const [nombre, setNombre] = useState('')
   const [confirmar, setConfirmar] = useState(false)
 
@@ -30,9 +33,8 @@ export default function Perfil() {
 
   const filas = [
     { icono: Stethoscope, titulo: 'Sector y especialidades', texto: sector ? `${sector.nombre} · ${especialidades.join(', ') || 'sin elegir'}` : 'Sin configurar', correr: () => { actualizar({ paso: 1 }); router.push('/empezar') } },
-    { icono: Palette, titulo: 'Tu marca', texto: 'Logo, colores y diseño del cotizador', pronto: true },
+    { icono: Palette, titulo: 'Tu marca', texto: b.marca.logo ? 'Logo y colores listos' : 'Sube tu logo y elige tus colores', correr: () => router.push('/marca') },
     { icono: Sparkles, titulo: 'Plan', texto: 'Gratis', pronto: true },
-    { icono: ShieldCheck, titulo: 'Cuenta y seguridad', texto: 'Inicio de sesión con CycloNet', pronto: true },
   ]
 
   return (
@@ -41,10 +43,12 @@ export default function Perfil() {
 
       <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
         className="flex flex-col items-center rounded-xl3 border border-white bg-white p-6 text-center shadow-tarjeta">
-        <motion.span initial={{ scale: 0.6, rotate: -8 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 16 }}
-          className="grid h-20 w-20 place-items-center rounded-[1.6rem] bg-gradient-to-br from-tinta to-tinta-700 text-2xl font-extrabold text-white shadow-elevada">
-          {iniciales(b.negocio)}
-        </motion.span>
+        <motion.button type="button" onClick={() => router.push('/marca')} aria-label="Cambiar logo"
+          initial={{ scale: 0.6, rotate: -8 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 16 }}
+          whileTap={{ scale: 0.94 }} className="group relative rounded-[1.6rem] shadow-elevada">
+          <LogoNegocio className="h-20 w-20 rounded-[1.6rem]" texto="text-2xl" />
+          <span className="absolute -bottom-1 -right-1 grid h-7 w-7 place-items-center rounded-full bg-cian text-white ring-4 ring-white"><Palette size={13} /></span>
+        </motion.button>
         <form className="mt-5 w-full max-w-sm" onSubmit={(e) => { e.preventDefault(); actualizar({ negocio: nombre.trim() }); avisar('Nombre guardado') }}>
           <label className="block text-left text-xs font-bold uppercase tracking-[0.14em] text-suave" htmlFor="negocio">Nombre del negocio</label>
           <div className="mt-2 flex gap-2">
@@ -78,6 +82,32 @@ export default function Perfil() {
           </motion.li>
         ))}
       </ul>
+
+      {/* Cuenta CycloNet (Authoriza) y facturación (FactoNet) */}
+      <p className="mb-2 mt-7 px-1 text-xs font-bold uppercase tracking-[0.14em] text-suave">Cuenta CycloNet</p>
+      <div className="overflow-hidden rounded-xl2 border border-white bg-white shadow-tarjeta">
+        <div className="flex items-center gap-3 px-4 py-3.5">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-cian-50 text-cian-700"><ShieldCheck size={18} /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-bold">Sesión iniciada</span>
+            <span className="block truncate text-[13px] text-suave">{sesion.correo || 'Cuenta CycloNet'}</span>
+          </span>
+        </div>
+        <a href={config.factonet} target="_blank" rel="noopener noreferrer"
+          className="flex items-center gap-3 border-t border-linea/70 px-4 py-3.5 transition-colors hover:bg-fondo/60">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-cian-50 text-cian-700"><ReceiptText size={18} /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-bold">Contrato y facturas</span>
+            <span className="block truncate text-[13px] text-suave">En FactoNet, con el mismo correo y contraseña</span>
+          </span>
+          <ExternalLink size={17} className="text-suave" />
+        </a>
+        <button type="button" onClick={() => { sesion.salir(); router.replace('/ingresar') }}
+          className="flex w-full items-center gap-3 border-t border-linea/70 px-4 py-3.5 text-left transition-colors hover:bg-fondo/60">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-fondo text-tinta/70"><LogOut size={18} /></span>
+          <span className="text-[15px] font-bold">Cerrar sesión</span>
+        </button>
+      </div>
 
       <div className="mt-4 grid gap-2 sm:grid-cols-2">
         <Link href="/bienvenida" className="flex items-center gap-3 rounded-xl2 border border-white bg-white/70 px-4 py-3.5 text-sm font-bold text-tinta/80 transition-colors hover:bg-white">
