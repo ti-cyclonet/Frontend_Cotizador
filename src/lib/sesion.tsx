@@ -44,7 +44,8 @@ interface Ctx {
   ingresar: (correo: string, clave: string) => Promise<ResultadoIngreso>
   completarIngreso: (correo: string, contratoId: string, tokenSeleccion: string) => Promise<void>
   registrar: (d: DatosRegistro) => Promise<{ mensaje: string; verificar: boolean }>
-  activar: (correo: string, clave: string) => Promise<string>
+  /** verificar: la cuenta no estaba verificada y Authoriza mandó un enlace nuevo. */
+  activar: (correo: string, clave: string) => Promise<{ mensaje: string; verificar: boolean }>
   /** ¿El correo ya tiene cuenta CycloNet en Authoriza? null si no se pudo consultar. */
   existeCuenta: (correo: string) => Promise<boolean | null>
   salir: () => void
@@ -130,8 +131,14 @@ export function SesionProvider({ children }: { children: React.ReactNode }) {
   const activar = useCallback(async (correo: string, clave: string) => {
     try {
       const r = await pedir<any>('/auth/activate-kotiza', { email: normal(correo), password: clave, ...consentimientos() })
-      return String(r?.message || 'Kotiza quedó activa en tu cuenta.')
-    } catch (e) { throw traducir(e, 'activar') }
+      return { mensaje: String(r?.message || 'Kotiza quedó activa en tu cuenta.'), verificar: false }
+    } catch (e) {
+      // Cuenta sin verificar: Authoriza mandó un enlace nuevo (400 VERIFICATION_RESENT)
+      if (e instanceof ErrorHttp && (e.cuerpo?.message?.code ?? e.cuerpo?.code) === 'VERIFICATION_RESENT') {
+        return { mensaje: mensajeDe(e.cuerpo), verificar: true }
+      }
+      throw traducir(e, 'activar')
+    }
   }, [])
 
   const existeCuenta = useCallback(async (correo: string) => {

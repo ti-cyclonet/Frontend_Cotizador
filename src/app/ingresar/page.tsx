@@ -98,7 +98,8 @@ function Pantalla() {
           {modo === 'activar' && (
             <FormActivar correo={correo} setCorreo={setCorreo} alError={fallo} verDoc={setDoc} volver={() => ir('ingresar')}
               alActivar={async (c, clave) => {
-                await sesion.activar(c, clave)
+                const a = await sesion.activar(c, clave)
+                if (a.verificar) { ir('enviado'); return }
                 const r = await sesion.ingresar(c, clave)
                 if (r.tipo === 'elegir') { setElegibles({ contratos: r.contratos, token: r.tokenSeleccion }); ir('elegir') }
               }} />
