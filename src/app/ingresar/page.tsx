@@ -1,5 +1,5 @@
 'use client'
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -84,6 +84,11 @@ function Pantalla() {
           )}
           {modo === 'registro' && (
             <FormRegistro correo={correo} setCorreo={setCorreo} alError={fallo} verDoc={setDoc}
+              existeCuenta={sesion.existeCuenta}
+              alCuentaExistente={() => {
+                setModo('activar')
+                setAviso({ texto: 'Ese correo ya tiene cuenta CycloNet. Usa tu contraseña de siempre para activar Kotiza; tus datos ya están en tu cuenta.', tipo: 'ok' })
+              }}
               alRegistrar={async (d) => {
                 const r = await sesion.registrar(d)
                 if (r.verificar) ir('enviado')
@@ -197,30 +202,53 @@ function Aceptar({ valor, setValor, verDoc }: { valor: boolean; setValor: (v: bo
   )
 }
 
-function FormRegistro({ correo, setCorreo, alError, alRegistrar, verDoc }: Comun & {
+const correoValido = (c: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.trim())
+
+function FormRegistro({ correo, setCorreo, alError, alRegistrar, verDoc, existeCuenta, alCuentaExistente }: Comun & {
   verDoc: (k: LegalDocKey) => void
+  existeCuenta: (correo: string) => Promise<boolean | null>
+  alCuentaExistente: () => void
   alRegistrar: (d: { email: string; password: string; firstName: string; firstSurname: string; phone: string; birthdate: string }) => Promise<void>
 }) {
   const [d, setD] = useState({ firstName: '', firstSurname: '', phone: '', birthdate: '' })
   const [clave, setClave] = useState('')
   const [acepta, setAcepta] = useState(false)
+  const [consultando, setConsultando] = useState(false)
+  const consultado = useRef('')
   const { cargando, enviar } = useEnvio(alError)
   const cambiar = (k: keyof typeof d) => (e: React.ChangeEvent<HTMLInputElement>) => setD((x) => ({ ...x, [k]: e.target.value }))
   const hoy = new Date()
   const max = new Date(hoy.getFullYear() - 18, hoy.getMonth(), hoy.getDate()).toISOString().slice(0, 10)
 
+  /** La cuenta es una sola en Authoriza: si el correo ya existe, no se piden los datos otra vez. */
+  async function revisarCorreo(): Promise<boolean> {
+    const c = correo.trim().toLowerCase()
+    if (!correoValido(c) || consultado.current === c) return false
+    consultado.current = c
+    setConsultando(true)
+    const existe = await existeCuenta(c)
+    setConsultando(false)
+    if (existe) { alCuentaExistente(); return true }
+    return false
+  }
+
   return (
     <form onSubmit={enviar(async () => {
+      if (await revisarCorreo()) return
       if (d.birthdate > max) throw new Error('Debes ser mayor de 18 años para registrarte en Kotiza.')
       await alRegistrar({ ...d, firstName: d.firstName.trim(), firstSurname: d.firstSurname.trim(), phone: d.phone.trim(), email: correo, password: clave })
     })} className="grid gap-4">
+      <Campo icono={Mail} etiqueta="Correo">
+        <input type="email" value={correo} onChange={(e) => setCorreo(e.target.value)} onBlur={() => { void revisarCorreo() }}
+          required autoComplete="email" placeholder="tu@negocio.com" className={claseInput} />
+        {consultando && <Loader2 size={18} className="shrink-0 animate-spin text-suave" aria-label="Revisando el correo" />}
+      </Campo>
       <div className="grid grid-cols-2 gap-3">
         <Campo icono={UserRound} etiqueta="Nombre"><input value={d.firstName} onChange={cambiar('firstName')} required autoComplete="given-name" placeholder="Ana" className={claseInput} /></Campo>
         <Campo icono={UserRound} etiqueta="Apellido"><input value={d.firstSurname} onChange={cambiar('firstSurname')} required autoComplete="family-name" placeholder="Ruiz" className={claseInput} /></Campo>
       </div>
       <Campo icono={Phone} etiqueta="Celular"><input type="tel" inputMode="tel" value={d.phone} onChange={cambiar('phone')} required pattern="[0-9+ ]{7,15}" autoComplete="tel" placeholder="300 123 4567" className={claseInput} /></Campo>
       <Campo icono={CalendarDays} etiqueta="Fecha de nacimiento"><input type="date" value={d.birthdate} onChange={cambiar('birthdate')} required max={max} autoComplete="bday" className={claseInput} /></Campo>
-      <Campo icono={Mail} etiqueta="Correo"><input type="email" value={correo} onChange={(e) => setCorreo(e.target.value)} required autoComplete="email" placeholder="tu@negocio.com" className={claseInput} /></Campo>
       <Clave valor={clave} setValor={setClave} nueva />
       <Aceptar valor={acepta} setValor={setAcepta} verDoc={verDoc} />
       <BotonEnviar cargando={cargando}>Crear mi cuenta</BotonEnviar>
