@@ -3,7 +3,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, X } from 'lucide-react'
-import { useBorrador } from '@/lib/borrador'
+import { catalogoListo, useBorrador } from '@/lib/borrador'
 import { KSimbolo } from '@/components/marca/Logo'
 import { Boton } from '@/components/ui/Boton'
 import { Contador } from '@/components/ui/Contador'
@@ -21,7 +21,7 @@ const transicion = {
 }
 
 export default function Empezar() {
-  const { borrador: b, listo, actualizar } = useBorrador()
+  const { borrador: b, listo, actualizar, negocios } = useBorrador()
   const [dir, setDir] = useState(1)
 
   const ir = (paso: number) => {
@@ -65,7 +65,7 @@ export default function Empezar() {
             />
           </div>
 
-          <Link href="/" aria-label="Salir" className="grid h-10 w-10 place-items-center rounded-full text-suave transition-colors hover:bg-white">
+          <Link href={negocios.some(catalogoListo) ? '/inicio' : '/bienvenida'} aria-label="Salir" className="grid h-10 w-10 place-items-center rounded-full text-suave transition-colors hover:bg-white">
             <X size={18} />
           </Link>
         </div>

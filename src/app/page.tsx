@@ -1,18 +1,30 @@
 'use client'
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { useSesion } from '@/lib/sesion'
 import { catalogoListo, useBorrador } from '@/lib/borrador'
 import { KSimbolo } from '@/components/marca/Logo'
 
-/** Arranque de la app: si ya hay catálogo va al panel; si no, a la bienvenida. */
+/**
+ * Arranque de la app: sin sesión, a ingresar; con sesión, al panel si el
+ * negocio ya armó su catálogo o a la bienvenida (dentro de la app) si no.
+ * La presentación de Kotiza vive en la landing (cyclonet.com.co/kotiza).
+ */
 export default function Arranque() {
-  const { borrador, listo } = useBorrador()
+  const sesion = useSesion()
+  const { borrador, negocios, listo, remotoListo } = useBorrador()
   const router = useRouter()
 
   useEffect(() => {
+    if (!sesion.listo) return
+    if (!sesion.conectado) { router.replace('/ingresar'); return }
     if (!listo) return
-    router.replace(catalogoListo(borrador) ? '/inicio' : '/bienvenida')
-  }, [listo, borrador, router])
+    if (catalogoListo(borrador) || negocios.some(catalogoListo)) { router.replace('/inicio'); return }
+    // En un dispositivo nuevo, esperar a que lleguen los negocios guardados en la cuenta
+    if (!remotoListo) return
+    if (negocios.some(catalogoListo)) router.replace('/inicio')
+    else router.replace(borrador.paso > 0 || borrador.sector ? '/empezar' : '/bienvenida')
+  }, [sesion.listo, sesion.conectado, listo, remotoListo, borrador, negocios, router])
 
   return (
     <div className="grid min-h-dvh place-items-center">

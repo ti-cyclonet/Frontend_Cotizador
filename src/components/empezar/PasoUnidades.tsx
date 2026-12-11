@@ -85,7 +85,7 @@ export function PasoUnidades({ sector, especialidades, unidades, precargadoPara,
       {modo === 'gestion' && (
         <label className="mb-4 flex h-12 items-center gap-3 rounded-2xl border border-white bg-white px-4 shadow-tarjeta focus-within:border-cian focus-within:ring-4 focus-within:ring-cian/15">
           <Search size={18} className="text-suave" />
-          <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar un servicio o código CUPS"
+          <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder={sector === 'salud' ? 'Buscar un servicio o código CUPS' : 'Buscar un servicio'}
             className="w-full bg-transparent text-[15px] font-medium outline-none placeholder:text-suave/70" aria-label="Buscar en el catálogo" />
           {busqueda && <button type="button" onClick={() => setBusqueda('')} aria-label="Borrar búsqueda" className="text-suave"><X size={16} /></button>}
         </label>
@@ -100,10 +100,11 @@ export function PasoUnidades({ sector, especialidades, unidades, precargadoPara,
         {verFuente && (
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
             <div className="mb-5 rounded-xl2 bg-white/80 p-4 text-[13px] leading-relaxed text-suave shadow-tarjeta">
-              Son rangos de referencia del mercado particular en Colombia para 2026. Como guía oficial, el
-              {' '}{referencia?.manual ?? 'manual tarifario SOAT'} valora cada servicio en UVB
-              {referencia?.uvb ? <> (<b className="text-tinta">{dinero(referencia.uvb.valor)}</b> en {referencia.uvb.vigencia})</> : null}.
-              Tú decides tu precio final.
+              Son rangos de referencia del mercado particular en Colombia para 2026.
+              {referencia?.uvb ? <> Como guía oficial, el {referencia.manual ?? 'manual tarifario SOAT'} valora cada servicio en UVB
+                (<b className="text-tinta">{dinero(referencia.uvb.valor)}</b> en {referencia.uvb.vigencia}).</>
+                : referencia?.manual ? <> {referencia.manual}.</> : null}
+              {' '}Tú decides tu precio final.
             </div>
           </motion.div>
         )}
@@ -129,7 +130,7 @@ export function PasoUnidades({ sector, especialidades, unidades, precargadoPara,
             })}
           </div>
 
-          <div className="grid gap-6">
+          <div className="grid grid-cols-1 gap-6">
             {grupos.length === 0 && (
               <p className="rounded-xl2 bg-white/70 p-6 text-center text-sm text-suave">No encontramos «{busqueda}» en tus especialidades.</p>
             )}

@@ -1,14 +1,15 @@
 'use client'
-import { useBorrador } from '@/lib/borrador'
+import { useBorrador, type Borrador } from '@/lib/borrador'
 import { textoSobre } from '@/lib/colores'
 import { cn } from '@/lib/formato'
 
 export const iniciales = (nombre: string) =>
   (nombre.trim() ? nombre.trim().split(/\s+/).map((p) => p[0]).join('').slice(0, 2) : 'K').toUpperCase()
 
-/** Logo del negocio; si aún no lo sube, sus iniciales con su color principal. */
-export function LogoNegocio({ className, texto = 'text-xs' }: { className?: string; texto?: string }) {
-  const { borrador: b } = useBorrador()
+/** Logo del negocio (el activo, o el que se pase); si aún no lo sube, sus iniciales con su color principal. */
+export function LogoNegocio({ className, texto = 'text-xs', negocio }: { className?: string; texto?: string; negocio?: Borrador }) {
+  const { borrador: activo } = useBorrador()
+  const b = negocio ?? activo
   if (b.marca.logo) {
     return (
       <span className={cn('grid place-items-center overflow-hidden bg-white ring-1 ring-linea', className)}>

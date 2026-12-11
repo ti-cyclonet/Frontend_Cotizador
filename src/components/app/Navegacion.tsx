@@ -3,27 +3,28 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Bell, Eye, Palette, Plus, QrCode, Sparkles, Tags, X } from 'lucide-react'
+import { Bell, ChevronsUpDown, Eye, Palette, Plus, QrCode, Sparkles, Tags, X } from 'lucide-react'
 import { useBorrador } from '@/lib/borrador'
-import { cn } from '@/lib/formato'
+import { etiquetaPlan, useCuenta } from '@/lib/cuenta'
+import { hace, useCotizaciones } from '@/lib/cotizaciones'
+import { cn, dineroCorto } from '@/lib/formato'
 import { Logo } from '@/components/marca/Logo'
-import { useAviso } from './Aviso'
 import { LogoNegocio } from './LogoNegocio'
+import { SelectorNegocio } from './SelectorNegocio'
 import { MENU, MENU_DER, MENU_IZQ, activo, type ItemMenu } from './menu'
 
 const resorte = { type: 'spring' as const, stiffness: 420, damping: 32 }
 
 export { iniciales } from './LogoNegocio'
 
-/** Acciones del botón central (las que aún no existen avisan "muy pronto"). */
+/** Acciones del botón central. */
 function useAcciones() {
   const router = useRouter()
-  const avisar = useAviso()
   return [
-    { clave: 'qr', etiqueta: 'Mi QR', icono: QrCode, correr: () => avisar('Tu QR llega muy pronto') },
+    { clave: 'qr', etiqueta: 'Mi QR', icono: QrCode, correr: () => router.push('/qr') },
     { clave: 'marca', etiqueta: 'Mi marca', icono: Palette, correr: () => router.push('/marca') },
     { clave: 'precios', etiqueta: 'Precios', icono: Tags, grande: true, correr: () => router.push('/catalogo') },
-    { clave: 'vista', etiqueta: 'Vista cliente', icono: Eye, correr: () => avisar('La vista del cliente llega muy pronto') },
+    { clave: 'vista', etiqueta: 'Vista cliente', icono: Eye, correr: () => router.push('/vista') },
   ]
 }
 
@@ -54,6 +55,8 @@ export function BarraSuperior() {
 }
 
 function PanelAvisos({ abierto, alCerrar }: { abierto: boolean; alCerrar: () => void }) {
+  const { lista } = useCotizaciones()
+  const nuevas = (lista ?? []).filter((c) => c.estado === 'nueva').slice(0, 4)
   return (
     <AnimatePresence>
       {abierto && (
@@ -67,11 +70,25 @@ function PanelAvisos({ abierto, alCerrar }: { abierto: boolean; alCerrar: () => 
               <p className="flex items-center gap-2 text-sm font-extrabold"><Bell size={16} className="text-cian-700" /> Notificaciones</p>
               <button onClick={alCerrar} aria-label="Cerrar" className="grid h-8 w-8 place-items-center rounded-full text-suave hover:bg-fondo"><X size={16} /></button>
             </div>
-            <div className="py-8 text-center">
-              <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-fondo text-suave"><Bell size={22} /></span>
-              <p className="mt-3 text-sm font-bold">Todo tranquilo por ahora</p>
-              <p className="mt-1 text-xs text-suave">Cuando un cliente cotice, te avisamos aquí.</p>
-            </div>
+            {nuevas.length ? (
+              <ul className="mt-3 grid gap-1">
+                {nuevas.map((c) => (
+                  <li key={c.id}>
+                    <Link href="/cotizaciones" onClick={alCerrar} className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-fondo">
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-chispa" />
+                      <span className="min-w-0 flex-1 text-sm"><b>{c.cliente.nombre}</b> cotizó {dineroCorto(c.total)}</span>
+                      <span className="shrink-0 text-xs text-suave">{hace(c.creado)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="py-8 text-center">
+                <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-fondo text-suave"><Bell size={22} /></span>
+                <p className="mt-3 text-sm font-bold">Todo tranquilo por ahora</p>
+                <p className="mt-1 text-xs text-suave">Cuando un cliente cotice, te avisamos aquí.</p>
+              </div>
+            )}
           </motion.div>
         </motion.div>
       )}
@@ -188,7 +205,9 @@ export function MenuLateral() {
   const pathname = usePathname()
   const { borrador } = useBorrador()
   const acciones = useAcciones()
+  const { cuenta } = useCuenta()
   const [avisos, setAvisos] = useState(false)
+  const [selector, setSelector] = useState(false)
 
   return (
     <aside className="sticky top-0 hidden h-dvh w-[264px] shrink-0 flex-col border-r border-white/70 bg-white/55 px-4 py-6 backdrop-blur-xl lg:flex">
@@ -224,14 +243,20 @@ export function MenuLateral() {
         </button>
       </div>
 
-      <Link href="/perfil" className="mt-auto flex items-center gap-3 rounded-2xl bg-white p-3 shadow-tarjeta transition-transform hover:-translate-y-0.5">
-        <LogoNegocio className="h-10 w-10 shrink-0 rounded-xl" texto="text-sm" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-extrabold">{borrador.negocio || 'Tu negocio'}</span>
-          <span className="flex items-center gap-1 text-xs font-semibold text-cian-700"><Sparkles size={12} /> Plan gratis</span>
-        </span>
-      </Link>
+      <div className="mt-auto flex items-center gap-1 rounded-2xl bg-white p-2 shadow-tarjeta">
+        <button type="button" onClick={() => setSelector(true)} aria-label="Cambiar de cotizador"
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1 text-left transition-colors hover:bg-fondo">
+          <LogoNegocio className="h-10 w-10 shrink-0 rounded-xl" texto="text-sm" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-extrabold">{borrador.negocio || 'Tu negocio'}</span>
+            <span className="block truncate text-xs text-suave">Cambiar de cotizador</span>
+          </span>
+          <ChevronsUpDown size={16} className="shrink-0 text-suave" />
+        </button>
+      </div>
+      <Link href="/planes" className="mt-2 flex items-center gap-1.5 px-3 text-xs font-bold text-cian-700 hover:underline"><Sparkles size={12} /> {etiquetaPlan(cuenta)}</Link>
       <PanelAvisos abierto={avisos} alCerrar={() => setAvisos(false)} />
+      <SelectorNegocio abierto={selector} alCerrar={() => setSelector(false)} />
     </aside>
   )
 }

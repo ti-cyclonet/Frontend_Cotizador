@@ -1,6 +1,6 @@
 'use client'
 import { Suspense, useEffect, useRef, useState } from 'react'
-import Link from 'next/link'
+import { config } from '@/lib/config'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
 import { AlertCircle, ArrowLeft, Building2, Eye, EyeOff, Loader2, Lock, Mail, MailCheck, Phone, ShieldCheck, UserRound, CalendarDays } from 'lucide-react'
@@ -36,7 +36,7 @@ function Pantalla() {
   return (
     <main className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-10 pt-[calc(1.5rem+env(safe-area-inset-top,0px))]">
       <div className="flex items-center justify-between">
-        <Link href="/bienvenida" aria-label="Volver" className="grid h-10 w-10 place-items-center rounded-xl text-tinta/70 hover:bg-white"><ArrowLeft size={20} /></Link>
+        <a href={config.landing} aria-label="Conoce Kotiza" className="grid h-10 w-10 place-items-center rounded-xl text-tinta/70 hover:bg-white"><ArrowLeft size={20} /></a>
         <span className="flex items-center gap-1.5 text-xs font-bold text-suave"><ShieldCheck size={14} className="text-cian-700" /> Cuenta CycloNet</span>
       </div>
 
@@ -123,7 +123,7 @@ function Pantalla() {
 
 /** Solo rutas internas (evita redirigir a otro sitio con ?siguiente=). */
 function seguro(ruta: string | null) {
-  return ruta && ruta.startsWith('/') && !ruta.startsWith('//') ? ruta : '/inicio'
+  return ruta && ruta.startsWith('/') && !ruta.startsWith('//') ? ruta : '/'
 }
 
 /* ------------------------------------------------------------------ */

@@ -65,3 +65,94 @@ export const api = {
   unidades: (slug: string, especialidades: string[], s?: AbortSignal) =>
     pedir<UnidadConstructiva[]>(`/sectores/${slug}/unidades?especialidades=${encodeURIComponent(especialidades.join(','))}`, s),
 }
+
+/* ---------------- con la cuenta (token de Authoriza) ---------------- */
+
+export class ErrorApi extends Error {
+  constructor(mensaje: string, readonly status: number, readonly code?: string) { super(mensaje) }
+}
+
+async function conToken<T>(ruta: string, token: string | null, init: RequestInit = {}): Promise<T> {
+  let r: Response
+  try {
+    r = await fetch(`${API_URL}${ruta}`, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.headers ?? {}) },
+    })
+  } catch {
+    throw new ErrorApi('Sin conexión. Revisa tu internet.', 0)
+  }
+  if (r.status === 204) return null as T
+  const datos = await r.json().catch(() => null)
+  if (!r.ok) throw new ErrorApi(datos?.error ?? `Algo falló (${r.status})`, r.status, datos?.code)
+  return datos as T
+}
+
+export type ClavePlan = 'gratis' | 'basico' | 'negocio' | 'pro'
+export interface Plan {
+  clave: ClavePlan; nombre: string; precioMes: number; precioAnual: number
+  negocios: number; cotizacionesMes: number | null; marcaKotiza: boolean; destacado?: boolean; incluye: string[]
+}
+export interface Cuenta {
+  plan: Plan
+  prueba: { activa: boolean; inicio: string; fin: string; diasRestantes: number }
+  uso: { negocios: number; cotizacionesMes: number }
+  planes: Plan[]
+  diasPrueba: number
+  facturacion: string
+}
+
+export interface MarcaApi { logo: string | null; principal: string; acento: string }
+export interface NegocioApi {
+  id: string; slug: string; nombre: string; sector: string; especialidades: string[]
+  unidades: Record<string, number>; marca: MarcaApi; whatsapp: string | null; creado: string; actualizado: string
+}
+export type DatosNegocioApi = Pick<NegocioApi, 'nombre' | 'sector' | 'especialidades' | 'unidades' | 'marca' | 'whatsapp'>
+
+export type EstadoCotizacion = 'nueva' | 'en-chat' | 'cerrada' | 'descartada'
+export interface LineaCotizacion { nombre: string; cantidad: number; precio: number }
+export interface Cotizacion {
+  id: string; negocioId: string; creado: string
+  cliente: { nombre: string; celular: string | null }
+  items: LineaCotizacion[]; ajustes: { nombre: string; valor: string }[]
+  total: number; rango: [number, number]; nota: string | null; estado: EstadoCotizacion
+}
+
+export const cuentaApi = {
+  cuenta: (t: string | null) => conToken<Cuenta>('/cuenta', t),
+  negocios: (t: string | null) => conToken<NegocioApi[]>('/negocios', t),
+  guardar: (t: string | null, id: string, d: DatosNegocioApi) => conToken<NegocioApi>(`/negocios/${id}`, t, { method: 'PUT', body: JSON.stringify(d) }),
+  borrar: (t: string | null, id: string) => conToken<null>(`/negocios/${id}`, t, { method: 'DELETE' }),
+  cotizaciones: (t: string | null, id: string) => conToken<Cotizacion[]>(`/negocios/${id}/cotizaciones`, t),
+  estado: (t: string | null, id: string, cid: string, estado: EstadoCotizacion) =>
+    conToken<Cotizacion>(`/negocios/${id}/cotizaciones/${cid}`, t, { method: 'PATCH', body: JSON.stringify({ estado }) }),
+}
+
+/* ---------------- página pública (sin cuenta) ---------------- */
+
+export interface UnidadPublica {
+  codigo: string; nombre: string; resumen: string; unidad: string
+  tipo: TipoUnidad; modo: ModoPrecio; categoria: string; precio: number
+}
+export interface CotizadorPublico {
+  slug: string | null
+  nombre: string
+  marca: MarcaApi
+  whatsapp: string | null
+  sector: string
+  categorias: Categoria[]
+  unidades: UnidadPublica[]
+  marcaKotiza: boolean
+  recibe: boolean
+}
+export interface EnvioCotizacion {
+  cliente: { nombre: string; celular: string | null }
+  items: LineaCotizacion[]; ajustes: { nombre: string; valor: string }[]
+  total: number; rango: [number, number]; nota: string | null; acepta: true
+}
+
+export const publicoApi = {
+  cotizador: (slug: string, s?: AbortSignal) => conToken<CotizadorPublico>(`/publico/${encodeURIComponent(slug)}`, null, { signal: s }),
+  enviar: (slug: string, c: EnvioCotizacion) =>
+    conToken<{ guardada: boolean; id?: string; motivo?: string }>(`/publico/${encodeURIComponent(slug)}/cotizaciones`, null, { method: 'POST', body: JSON.stringify(c) }),
+}

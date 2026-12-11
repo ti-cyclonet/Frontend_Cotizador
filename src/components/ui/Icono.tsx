@@ -1,12 +1,14 @@
 import {
-  Activity, Apple, Brain, Code2, FlaskConical, HardHat, HeartPulse, PartyPopper, Scale, ScanLine,
-  Scissors, SlidersHorizontal, Smile, Sparkles, Stethoscope, Syringe, Circle, type LucideProps,
+  Activity, AirVent, Apple, ArrowUpDown, Bike, Brain, Car, Cctv, Code2, Droplets, Factory, FlaskConical, HardHat, HeartPulse,
+  Laptop, PaintRoller, PartyPopper, Refrigerator, Scale, ScanLine, Scissors, SlidersHorizontal, Smartphone, Smile, Sparkles,
+  Stethoscope, Syringe, WashingMachine, Wrench, Zap, Circle, type LucideProps,
 } from 'lucide-react'
 
 /** Íconos que el catálogo nombra por texto (campo "icono"). */
 const MAPA = {
-  Activity, Apple, Brain, Code2, FlaskConical, HardHat, HeartPulse, PartyPopper, Scale, ScanLine,
-  Scissors, SlidersHorizontal, Smile, Sparkles, Stethoscope, Syringe,
+  Activity, AirVent, Apple, ArrowUpDown, Bike, Brain, Car, Cctv, Code2, Droplets, Factory, FlaskConical, HardHat, HeartPulse,
+  Laptop, PaintRoller, PartyPopper, Refrigerator, Scale, ScanLine, Scissors, SlidersHorizontal, Smartphone, Smile, Sparkles,
+  Stethoscope, Syringe, WashingMachine, Wrench, Zap,
 } as const
 
 export function Icono({ nombre, ...p }: { nombre: string } & LucideProps) {
