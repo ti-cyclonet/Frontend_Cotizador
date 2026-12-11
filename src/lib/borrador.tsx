@@ -25,6 +25,8 @@ export interface Borrador {
   marca: Marca
   /** WhatsApp al que llegan las cotizaciones ('' si no lo ha puesto) */
   whatsapp: string
+  /** Ciudad donde atiende ('' si no la ha puesto): con ella Kotiza sugiere los precios de su zona */
+  ciudad: string
   actualizado: number
 }
 
@@ -51,7 +53,7 @@ interface Almacen { activo: string; orden: string[]; negocios: Record<string, Ne
 export const marcaVacia = (): Marca => ({ logo: null, principal: '#132D46', acento: '#08B4D6' })
 
 export const borradorVacio = (): Borrador => ({
-  paso: 0, negocio: '', sector: null, especialidades: [], unidades: {}, precargadoPara: null, marca: marcaVacia(), whatsapp: '', actualizado: Date.now(),
+  paso: 0, negocio: '', sector: null, especialidades: [], unidades: {}, precargadoPara: null, marca: marcaVacia(), whatsapp: '', ciudad: '', actualizado: Date.now(),
 })
 
 const nuevoId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -73,7 +75,7 @@ const pendiente = (n: NegocioLocal) => catalogoListo(n) && n.sincronizado !== n.
 const enBlanco = (n: NegocioLocal) => !n.sector && !n.negocio && !n.slug
 
 function normalizar(n: Partial<NegocioLocal>): NegocioLocal {
-  return { ...negocioVacio(), ...n, marca: { ...marcaVacia(), ...(n.marca ?? {}) }, whatsapp: n.whatsapp ?? '' } as NegocioLocal
+  return { ...negocioVacio(), ...n, marca: { ...marcaVacia(), ...(n.marca ?? {}) }, whatsapp: n.whatsapp ?? '', ciudad: n.ciudad ?? '' } as NegocioLocal
 }
 
 function unico(): Almacen {
@@ -106,14 +108,14 @@ const desdeServidor = (s: NegocioApi, local?: NegocioLocal): NegocioLocal => {
   return normalizar({
     ...(local ?? {}),
     id: s.id, slug: s.slug, negocio: s.nombre, sector: s.sector, especialidades: s.especialidades, unidades: s.unidades,
-    marca: s.marca, whatsapp: s.whatsapp ?? '', paso: 3, actualizado, sincronizado: actualizado, error: null,
+    marca: s.marca, whatsapp: s.whatsapp ?? '', ciudad: s.ciudad ?? '', paso: 3, actualizado, sincronizado: actualizado, error: null,
     precargadoPara: local?.precargadoPara ?? [...s.especialidades].sort().join(','),
   })
 }
 
 const aServidor = (n: NegocioLocal) => ({
   nombre: n.negocio.trim().slice(0, 60), sector: n.sector!, especialidades: n.especialidades, unidades: n.unidades,
-  marca: n.marca, whatsapp: n.whatsapp.trim() || null,
+  marca: n.marca, whatsapp: n.whatsapp.trim() || null, ciudad: n.ciudad.trim().slice(0, 60) || null,
 })
 
 type Cambio = Partial<Borrador> | ((b: Borrador) => Partial<Borrador>)

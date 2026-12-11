@@ -3,15 +3,16 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowRight, Check, Eye, Lightbulb, MessageCircle, QrCode, SlidersHorizontal, X } from 'lucide-react'
+import { ArrowRight, Check, Eye, Lightbulb, MapPin, MessageCircle, QrCode, SlidersHorizontal, X } from 'lucide-react'
 import { catalogoListo, useBorrador } from '@/lib/borrador'
 import { useCuenta } from '@/lib/cuenta'
+import { CIUDADES, CIUDADES_RAPIDAS } from '@/lib/ciudades'
 import { cn } from '@/lib/formato'
 import { KSimbolo, Logo } from '@/components/marca/Logo'
 import { Boton } from '@/components/ui/Boton'
 
 const PASOS = [
-  { icono: SlidersHorizontal, titulo: 'Arma tu catálogo', texto: 'Eliges tus servicios y les pones precio. Te sugerimos los del mercado.' },
+  { icono: SlidersHorizontal, titulo: 'Arma tu catálogo', texto: 'Eliges tus servicios y les pones precio. Kotiza te sugiere lo que cobran negocios como el tuyo en tu ciudad.' },
   { icono: Eye, titulo: 'Míralo como cliente', texto: 'Pruebas tu cotizador con tu logo y tus colores antes de compartirlo.' },
   { icono: QrCode, titulo: 'Comparte tu QR', texto: 'Tu cliente lo escanea, cotiza solo y te escribe por WhatsApp.' },
 ]
@@ -19,6 +20,7 @@ const PASOS = [
 const CONSEJOS = [
   'Empieza con tus servicios más pedidos; puedes sumar más después.',
   'Pon precios reales: el cliente ve un rango aproximado y tú confirmas el final.',
+  'Si no sabes cuánto cobrar, usa el precio que te sugiere Kotiza: aprende de todos los negocios que lo usan.',
   'Los recargos (domicilio, urgencia) se vuelven preguntas de sí o no para tu cliente.',
 ]
 
@@ -33,17 +35,18 @@ export default function Bienvenida() {
   const [fase, setFase] = useState(0)
   const [nombre, setNombre] = useState('')
   const [whatsapp, setWhatsapp] = useState('')
+  const [ciudad, setCiudad] = useState('')
   const fin = useRef<HTMLDivElement>(null)
   const otro = negocios.some((n) => n.id !== b.id && catalogoListo(n))
 
-  useEffect(() => { if (listo) { setNombre(b.negocio); setWhatsapp(b.whatsapp) } }, [listo, b.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (listo) { setNombre(b.negocio); setWhatsapp(b.whatsapp); setCiudad(b.ciudad) } }, [listo, b.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const t = setTimeout(() => fin.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 350); return () => clearTimeout(t) }, [fase])
 
   if (!listo) return null
 
   const waValido = (v: string) => { const d = v.replace(/\D/g, ''); return !d || (d.length >= 7 && d.length <= 15) }
   const seguir = () => {
-    actualizar({ negocio: nombre.trim(), whatsapp: whatsapp.replace(/\D/g, ''), paso: 0 })
+    actualizar({ negocio: nombre.trim(), whatsapp: whatsapp.replace(/\D/g, ''), ciudad: ciudad.trim(), paso: 0 })
     router.push('/empezar')
   }
 
@@ -91,6 +94,34 @@ export default function Bienvenida() {
           )}
 
           {fase >= 2 && (
+            <>
+              <Kotiza retraso={0.2}>¿En qué ciudad atiendes? Así te sugiero precios con lo que cobran negocios como el tuyo allí.</Kotiza>
+              {fase === 2 ? (
+                <>
+                  <Respuesta retraso={0.5} onSubmit={() => ciudad.trim() && setFase(3)}>
+                    <MapPin size={18} className="shrink-0 text-chispa" />
+                    <input autoFocus value={ciudad} onChange={(e) => setCiudad(e.target.value)} maxLength={60} placeholder="Ej.: Medellín" list="ciudades-kotiza"
+                      aria-label="Ciudad del negocio" className="min-w-0 flex-1 bg-transparent text-[15px] font-semibold outline-none placeholder:text-suave/70" />
+                    <datalist id="ciudades-kotiza">{CIUDADES.map((c) => <option key={c} value={c} />)}</datalist>
+                    <Enviar activo={!!ciudad.trim()} />
+                  </Respuesta>
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.7 }} className="ml-11 flex flex-wrap gap-2">
+                    {CIUDADES_RAPIDAS.map((c) => (
+                      <button key={c} type="button" onClick={() => { setCiudad(c); setFase(3) }}
+                        className="rounded-full border border-linea bg-white px-3.5 py-1.5 text-sm font-bold text-tinta/80 transition-colors hover:border-cian hover:text-tinta">
+                        {c}
+                      </button>
+                    ))}
+                    <button type="button" onClick={() => { setCiudad(''); setFase(3) }} className="px-2 text-sm font-bold text-suave hover:text-tinta">
+                      Atiendo en todo el país
+                    </button>
+                  </motion.div>
+                </>
+              ) : <Usuario alTocar={() => setFase(2)}>{ciudad.trim() || 'Atiendo en todo el país'}</Usuario>}
+            </>
+          )}
+
+          {fase >= 3 && (
             <>
               <Kotiza retraso={0.2}>Listo. Así va a funcionar:</Kotiza>
               <motion.ol initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }} className="ml-11 grid gap-2">

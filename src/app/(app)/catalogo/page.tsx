@@ -54,6 +54,7 @@ export default function Catalogo() {
       <PasoUnidades
         modo="gestion"
         sector={b.sector}
+        ciudad={b.ciudad || undefined}
         especialidades={b.especialidades}
         unidades={b.unidades}
         precargadoPara={b.precargadoPara}

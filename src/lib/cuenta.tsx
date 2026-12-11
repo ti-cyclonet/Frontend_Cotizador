@@ -4,9 +4,14 @@ import { useSesion } from './sesion'
 import { cuentaApi, type Cuenta } from './api'
 
 /** Plan, prueba gratuita y uso de la cuenta (lo calcula el backend de Kotiza). */
-interface Ctx { cuenta: Cuenta | null; recargar: () => void }
+interface Ctx {
+  cuenta: Cuenta | null
+  recargar: () => void
+  /** Pone la cuenta que ya devolvió el backend (p. ej. al contratar un plan) */
+  fijar: (c: Cuenta) => void
+}
 
-const Contexto = createContext<Ctx>({ cuenta: null, recargar: () => {} })
+const Contexto = createContext<Ctx>({ cuenta: null, recargar: () => {}, fijar: () => {} })
 
 export function CuentaProvider({ children }: { children: React.ReactNode }) {
   const { token, cuentaId } = useSesion()
@@ -23,7 +28,7 @@ export function CuentaProvider({ children }: { children: React.ReactNode }) {
   }, [cuentaId, vez])
 
   const recargar = useCallback(() => setVez((v) => v + 1), [])
-  return <Contexto.Provider value={{ cuenta, recargar }}>{children}</Contexto.Provider>
+  return <Contexto.Provider value={{ cuenta, recargar, fijar: setCuenta }}>{children}</Contexto.Provider>
 }
 
 export const useCuenta = () => useContext(Contexto)

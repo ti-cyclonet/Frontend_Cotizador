@@ -98,6 +98,7 @@ export default function Empezar() {
               {b.paso === 2 && b.sector && (
                 <PasoUnidades
                   sector={b.sector}
+                  ciudad={b.ciudad || undefined}
                   especialidades={b.especialidades}
                   unidades={b.unidades}
                   precargadoPara={b.precargadoPara}

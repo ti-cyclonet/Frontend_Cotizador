@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronRight, ChevronsUpDown, ExternalLink, Globe, LogOut, Palette, ReceiptText, RotateCcw, ShieldCheck, Sparkles, Store } from 'lucide-react'
+import { ChevronRight, ChevronsUpDown, ExternalLink, Globe, LogOut, MapPin, Palette, ReceiptText, RotateCcw, ShieldCheck, Sparkles, Store } from 'lucide-react'
+import { CIUDADES } from '@/lib/ciudades'
 import { useSesion } from '@/lib/sesion'
 import { config } from '@/lib/config'
 import { api } from '@/lib/api'
@@ -28,6 +29,8 @@ export default function Perfil() {
   const sesion = useSesion()
   const [nombre, setNombre] = useState('')
   const [confirmar, setConfirmar] = useState(false)
+  const [editaCiudad, setEditaCiudad] = useState(false)
+  const [ciudad, setCiudad] = useState('')
 
   useEffect(() => { if (listo) setNombre(b.negocio) }, [listo, b.negocio])
   if (!listo) return null
@@ -38,6 +41,7 @@ export default function Perfil() {
   const filas = [
     { icono: ChevronsUpDown, titulo: 'Mis cotizadores', texto: negocios.length > 1 ? `${negocios.length} cotizadores · cambia o crea otro` : 'Crea otro para otra sede o negocio', correr: () => setSelector(true) },
     { icono: Store, titulo: 'Sector y especialidades', texto: sector ? `${sector.nombre} · ${especialidades.join(', ') || 'sin elegir'}` : 'Sin configurar', correr: () => { actualizar({ paso: 1 }); router.push('/empezar') } },
+    { icono: MapPin, titulo: 'Ciudad', texto: b.ciudad ? `${b.ciudad} · Kotiza te sugiere los precios de tu zona` : 'Ponla para ver los precios de tu zona', correr: () => { setCiudad(b.ciudad); setEditaCiudad(true) } },
     { icono: Palette, titulo: 'Tu marca', texto: b.marca.logo ? 'Logo y colores listos' : 'Sube tu logo y elige tus colores', correr: () => router.push('/marca') },
     { icono: Sparkles, titulo: 'Plan', texto: etiquetaPlan(cuenta), correr: () => router.push('/planes') },
   ]
@@ -127,6 +131,17 @@ export default function Perfil() {
       <p className="mt-8 text-center text-xs text-suave">Kotiza · tus cotizadores se guardan en tu cuenta CycloNet</p>
 
       <SelectorNegocio abierto={selector} alCerrar={() => setSelector(false)} />
+
+      <Hoja abierta={editaCiudad} alCerrar={() => setEditaCiudad(false)} titulo="Ciudad">
+        <form className="pb-2 pt-2" onSubmit={(e) => { e.preventDefault(); actualizar({ ciudad: ciudad.trim() }); setEditaCiudad(false); avisar('Ciudad guardada') }}>
+          <h2 className="pr-10 text-xl font-extrabold">¿En qué ciudad atiendes?</h2>
+          <p className="mt-2 text-sm text-suave">Kotiza aprende de lo que cobran los negocios de cada ciudad y te sugiere precios de tu zona.</p>
+          <input autoFocus value={ciudad} onChange={(e) => setCiudad(e.target.value)} maxLength={60} list="ciudades-perfil" placeholder="Ej.: Medellín" aria-label="Ciudad"
+            className="mt-4 h-12 w-full rounded-2xl border border-linea px-4 text-[15px] font-semibold outline-none focus:border-cian focus:ring-4 focus:ring-cian/15" />
+          <datalist id="ciudades-perfil">{CIUDADES.map((c) => <option key={c} value={c} />)}</datalist>
+          <Boton type="submit" className="mt-5 w-full">Guardar</Boton>
+        </form>
+      </Hoja>
 
       <Hoja abierta={confirmar} alCerrar={() => setConfirmar(false)} titulo="Borrar este cotizador">
         <div className="pb-2 pt-2">

@@ -1,14 +1,16 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
+import { Sparkles } from 'lucide-react'
 import type { UnidadConstructiva } from '@/lib/api'
 import { cn, dinero, precioUnidad, redondearPrecio } from '@/lib/formato'
 import { Boton } from '@/components/ui/Boton'
 import { Contador } from '@/components/ui/Contador'
 
 /** Ajuste del precio de una unidad: deslizador con la franja del mercado + atajos. */
-export function EditorPrecio({ unidad, valorInicial, alGuardar, alQuitar, activa }: {
+export function EditorPrecio({ unidad, valorInicial, alGuardar, alQuitar, activa, ciudad }: {
   unidad: UnidadConstructiva
+  ciudad?: string
   valorInicial: number
   activa: boolean
   alGuardar: (valor: number) => void
@@ -27,6 +29,7 @@ export function EditorPrecio({ unidad, valorInicial, alGuardar, alQuitar, activa
   const fijar = (v: number) => { const c = Math.round(v); setValor(c); setTexto(String(c)) }
   const posicion = (v: number) => `${((Math.min(Math.max(v, lo), hi) - lo) / (hi - lo)) * 100}%`
 
+  const c = unidad.comunidad
   const zona = valor < min ? 'Por debajo del mercado' : valor > max ? 'Por encima del mercado' : 'Dentro del rango del mercado'
 
   return (
@@ -34,6 +37,17 @@ export function EditorPrecio({ unidad, valorInicial, alGuardar, alQuitar, activa
       <p className="pr-10 text-xs font-bold uppercase tracking-[0.14em] text-cian-700">{unidad.unidad}</p>
       <h2 className="mt-1 pr-10 text-xl font-extrabold tracking-tight">{unidad.nombre}</h2>
       <p className="mt-1 text-sm text-suave">{unidad.resumen}</p>
+
+      {c && (
+        <div className="mt-4 flex gap-3 rounded-xl bg-cian-50 p-3.5 text-[13px] leading-snug text-tinta/80">
+          <Sparkles size={18} className="mt-0.5 shrink-0 text-cian-700" />
+          <p>
+            <b className="text-tinta">Kotiza sugiere {precioUnidad(c.sugerido, unidad.modo)}.</b> Lo aprendió de {c.negocios} negocios
+            {c.alcance === 'ciudad' && ciudad ? ` en ${ciudad}` : ' en el país'}: la mitad cobra entre {precioUnidad(c.desde, unidad.modo)} y {precioUnidad(c.hasta, unidad.modo)}.
+            {unidad.referencia != null && unidad.referencia !== c.sugerido && <> Referencia de mercado: {precioUnidad(unidad.referencia, unidad.modo)}.</>}
+          </p>
+        </div>
+      )}
 
       <div className="mt-6 text-center">
         <Contador valor={valor} formato={(n) => precioUnidad(Math.round(n), unidad.modo)} duracion={0.35} className="numeros text-[2.6rem] font-extrabold tracking-tight" />
@@ -63,7 +77,7 @@ export function EditorPrecio({ unidad, valorInicial, alGuardar, alQuitar, activa
       </div>
 
       <div className="mt-5 grid grid-cols-3 gap-2">
-        {([['Económico', min], ['Sugerido', sugerido], ['Premium', max]] as const).map(([n, v]) => (
+        {([['Económico', min], [c ? 'Kotiza' : 'Sugerido', sugerido], ['Premium', max]] as const).map(([n, v]) => (
           <button key={n} type="button" onClick={() => fijar(v)}
             className={cn('rounded-xl border px-2 py-2.5 text-center transition-colors', valor === v ? 'border-tinta bg-tinta text-white' : 'border-linea hover:border-tinta/30')}>
             <span className="block text-[11px] font-bold opacity-70">{n}</span>

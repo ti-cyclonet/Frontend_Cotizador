@@ -51,6 +51,18 @@ export interface UnidadConstructiva {
   categoria: string
   especialidades: { slug: string; sugerida: boolean }[]
   sugerida: boolean
+  /** Lo que cobran otros negocios: Kotiza lo aprende de todos (null si aún son pocos) */
+  comunidad?: Comunidad | null
+  /** Precio de referencia de mercado, antes de aprender */
+  referencia?: number
+}
+
+export interface Comunidad {
+  sugerido: number
+  desde: number
+  hasta: number
+  negocios: number
+  alcance: 'ciudad' | 'pais'
 }
 
 async function pedir<T>(ruta: string, señal?: AbortSignal): Promise<T> {
@@ -62,8 +74,9 @@ async function pedir<T>(ruta: string, señal?: AbortSignal): Promise<T> {
 export const api = {
   sectores: (s?: AbortSignal) => pedir<SectorResumen[]>('/sectores', s),
   sector: (slug: string, s?: AbortSignal) => pedir<SectorDetalle>(`/sectores/${slug}`, s),
-  unidades: (slug: string, especialidades: string[], s?: AbortSignal) =>
-    pedir<UnidadConstructiva[]>(`/sectores/${slug}/unidades?especialidades=${encodeURIComponent(especialidades.join(','))}`, s),
+  /** Con la ciudad, el precio sugerido es el que Kotiza aprendió de los negocios de esa ciudad */
+  unidades: (slug: string, especialidades: string[], s?: AbortSignal, ciudad?: string | null) =>
+    pedir<UnidadConstructiva[]>(`/sectores/${slug}/unidades?especialidades=${encodeURIComponent(especialidades.join(','))}${ciudad ? `&ciudad=${encodeURIComponent(ciudad)}` : ''}`, s),
 }
 
 /* ---------------- con la cuenta (token de Authoriza) ---------------- */
@@ -92,22 +105,35 @@ export type ClavePlan = 'gratis' | 'basico' | 'negocio' | 'pro'
 export interface Plan {
   clave: ClavePlan; nombre: string; precioMes: number; precioAnual: number
   negocios: number; cotizacionesMes: number | null; marcaKotiza: boolean; destacado?: boolean; incluye: string[]
+  /** Paquete en Authoriza; null = no se puede contratar ahora (o es Gratis) */
+  packageId?: string | null
 }
 export interface Cuenta {
   plan: Plan
   prueba: { activa: boolean; inicio: string; fin: string; diasRestantes: number }
   uso: { negocios: number; cotizacionesMes: number }
   planes: Plan[]
+  /** Authoriza respondió con los planes que se venden */
+  planesDisponibles?: boolean
   diasPrueba: number
   facturacion: string
+  /** Contrato de Kotiza en Authoriza */
+  contrato?: { paquete: string | null; pagado: boolean; conexion: boolean }
+}
+
+export type EstadoFactura = 'por_pagar' | 'vence_hoy' | 'vencida' | 'suspendida' | 'en_revision' | 'pagada'
+export interface Factura {
+  codigo: string; estado: EstadoFactura; total: number
+  emitida: string | null; vence: string | null; pagada: string | null
+  periodo: { desde: string | null; hasta: string | null }; plan: string | null; url: string
 }
 
 export interface MarcaApi { logo: string | null; principal: string; acento: string }
 export interface NegocioApi {
-  id: string; slug: string; nombre: string; sector: string; especialidades: string[]
+  id: string; slug: string; nombre: string; sector: string; ciudad: string | null; especialidades: string[]
   unidades: Record<string, number>; marca: MarcaApi; whatsapp: string | null; creado: string; actualizado: string
 }
-export type DatosNegocioApi = Pick<NegocioApi, 'nombre' | 'sector' | 'especialidades' | 'unidades' | 'marca' | 'whatsapp'>
+export type DatosNegocioApi = Pick<NegocioApi, 'nombre' | 'sector' | 'ciudad' | 'especialidades' | 'unidades' | 'marca' | 'whatsapp'>
 
 export type EstadoCotizacion = 'nueva' | 'en-chat' | 'cerrada' | 'descartada'
 export interface LineaCotizacion { nombre: string; cantidad: number; precio: number }
@@ -119,7 +145,11 @@ export interface Cotizacion {
 }
 
 export const cuentaApi = {
-  cuenta: (t: string | null) => conToken<Cuenta>('/cuenta', t),
+  cuenta: (t: string | null, fresco = false) => conToken<Cuenta>(`/cuenta${fresco ? '?fresco=1' : ''}`, t),
+  /** Contrata o cambia el plan (Authoriza); la factura se paga en FactoNet */
+  contratar: (t: string | null, plan: Exclude<ClavePlan, 'gratis'>, ciclo: 'mensual' | 'anual') =>
+    conToken<Cuenta & { mensaje: string; pendiente: boolean; factonet: string }>('/cuenta/plan', t, { method: 'POST', body: JSON.stringify({ plan, ciclo, acepta: true }) }),
+  facturas: (t: string | null) => conToken<{ disponible: boolean; facturas: Factura[]; factonet: string }>('/cuenta/facturas', t),
   negocios: (t: string | null) => conToken<NegocioApi[]>('/negocios', t),
   guardar: (t: string | null, id: string, d: DatosNegocioApi) => conToken<NegocioApi>(`/negocios/${id}`, t, { method: 'PUT', body: JSON.stringify(d) }),
   borrar: (t: string | null, id: string) => conToken<null>(`/negocios/${id}`, t, { method: 'DELETE' }),
