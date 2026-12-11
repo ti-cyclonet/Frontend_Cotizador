@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
-import { Check, ChevronDown, Info, Pencil, Search, X } from 'lucide-react'
+import { Check, ChevronDown, Info, Pencil, Search, Sparkles, X } from 'lucide-react'
 import { api, type Categoria, type UnidadConstructiva } from '@/lib/api'
 import { useCarga } from '@/lib/useCarga'
 import { cn, dinero, precioUnidad } from '@/lib/formato'
@@ -15,9 +15,11 @@ export const claveEspecialidades = (e: string[]) => [...e].sort().join(',')
 
 const normal = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
-export function PasoUnidades({ sector, especialidades, unidades, precargadoPara, alCambiar, modo = 'asistente' }: {
+export function PasoUnidades({ sector, especialidades, unidades, precargadoPara, alCambiar, ciudad, modo = 'asistente' }: {
   modo?: 'asistente' | 'gestion'
   sector: string
+  /** Con la ciudad, el precio sugerido es el que Kotiza aprendió de los negocios de esa ciudad */
+  ciudad?: string
   especialidades: string[]
   unidades: Record<string, number>
   precargadoPara: string | null
@@ -25,8 +27,8 @@ export function PasoUnidades({ sector, especialidades, unidades, precargadoPara,
 }) {
   const clave = claveEspecialidades(especialidades)
   const { datos, error, reintentar } = useCarga(
-    (s) => Promise.all([api.sector(sector, s), api.unidades(sector, especialidades, s)]),
-    `${sector}|${clave}`,
+    (s) => Promise.all([api.sector(sector, s), api.unidades(sector, especialidades, s, ciudad)]),
+    `${sector}|${clave}|${ciudad ?? ''}`,
   )
   const [filtro, setFiltro] = useState<string>('todas')
   const [editando, setEditando] = useState<UnidadConstructiva | null>(null)
@@ -35,6 +37,7 @@ export function PasoUnidades({ sector, especialidades, unidades, precargadoPara,
 
   const lista = datos?.[1] ?? []
   const referencia = datos?.[0].referencia
+  const aprendidas = lista.filter((u) => u.comunidad).length
 
   // La primera vez con estas especialidades, marcamos las sugeridas con su precio sugerido
   useEffect(() => {
@@ -78,14 +81,14 @@ export function PasoUnidades({ sector, especialidades, unidades, precargadoPara,
         <Encabezado
           etiqueta="Paso 3 de 3"
           titulo="Tus unidades constructivas"
-          texto="Son las piezas con precio con las que armamos cada cotización. Ya marcamos las más comunes con precios del mercado: ajústalas a tu medida."
+          texto="Son las piezas con precio con las que armamos cada cotización. Ya marcamos las más comunes con el precio que te sugiere Kotiza: ajústalas a tu medida."
         />
       )}
 
       {modo === 'gestion' && (
         <label className="mb-4 flex h-12 items-center gap-3 rounded-2xl border border-white bg-white px-4 shadow-tarjeta focus-within:border-cian focus-within:ring-4 focus-within:ring-cian/15">
           <Search size={18} className="text-suave" />
-          <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar un servicio o código CUPS"
+          <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder={sector === 'salud' ? 'Buscar un servicio o código CUPS' : 'Buscar un servicio'}
             className="w-full bg-transparent text-[15px] font-medium outline-none placeholder:text-suave/70" aria-label="Buscar en el catálogo" />
           {busqueda && <button type="button" onClick={() => setBusqueda('')} aria-label="Borrar búsqueda" className="text-suave"><X size={16} /></button>}
         </label>
@@ -100,10 +103,14 @@ export function PasoUnidades({ sector, especialidades, unidades, precargadoPara,
         {verFuente && (
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
             <div className="mb-5 rounded-xl2 bg-white/80 p-4 text-[13px] leading-relaxed text-suave shadow-tarjeta">
-              Son rangos de referencia del mercado particular en Colombia para 2026. Como guía oficial, el
-              {' '}{referencia?.manual ?? 'manual tarifario SOAT'} valora cada servicio en UVB
-              {referencia?.uvb ? <> (<b className="text-tinta">{dinero(referencia.uvb.valor)}</b> en {referencia.uvb.vigencia})</> : null}.
-              Tú decides tu precio final.
+              Kotiza aprende de lo que cobran todos los negocios que lo usan: cuando ya hay varios de tu sector
+              {ciudad ? <> en <b className="text-tinta">{ciudad}</b> (o en el país)</> : ' en el país'}, te sugiere el precio típico
+              {aprendidas > 0 ? <> (ya lo hace en <b className="text-tinta">{aprendidas}</b> de estos servicios)</> : null}. Mientras tanto usa
+              rangos de referencia del mercado particular en Colombia para 2026.
+              {referencia?.uvb ? <> Como guía oficial, el {referencia.manual ?? 'manual tarifario SOAT'} valora cada servicio en UVB
+                (<b className="text-tinta">{dinero(referencia.uvb.valor)}</b> en {referencia.uvb.vigencia}).</>
+                : referencia?.manual ? <> {referencia.manual}.</> : null}
+              {' '}Tú decides tu precio final.
             </div>
           </motion.div>
         )}
@@ -129,7 +136,7 @@ export function PasoUnidades({ sector, especialidades, unidades, precargadoPara,
             })}
           </div>
 
-          <div className="grid gap-6">
+          <div className="grid grid-cols-1 gap-6">
             {grupos.length === 0 && (
               <p className="rounded-xl2 bg-white/70 p-6 text-center text-sm text-suave">No encontramos «{busqueda}» en tus especialidades.</p>
             )}
@@ -170,6 +177,14 @@ export function PasoUnidades({ sector, especialidades, unidades, precargadoPara,
                               <span className="mt-0.5 block text-[11px] font-semibold text-suave/80">
                                 {u.unidad}{u.cups && <> · CUPS {u.cups}</>}
                               </span>
+                              {u.comunidad && (
+                                <span className="mt-0.5 flex items-center gap-1 text-[11px] font-bold text-cian-700">
+                                  <Sparkles size={11} className="shrink-0" />
+                                  <span className="truncate">
+                                    Kotiza sugiere {precioUnidad(u.comunidad.sugerido, u.modo)} · {u.comunidad.negocios} negocios {u.comunidad.alcance === 'ciudad' && ciudad ? `en ${ciudad}` : 'en el país'}
+                                  </span>
+                                </span>
+                              )}
                             </button>
 
                             <motion.button
@@ -199,6 +214,7 @@ export function PasoUnidades({ sector, especialidades, unidades, precargadoPara,
         {editando && (
           <EditorPrecio
             unidad={editando}
+            ciudad={ciudad}
             activa={unidades[editando.codigo] !== undefined}
             valorInicial={unidades[editando.codigo] ?? editando.precio.sugerido}
             alGuardar={(v) => { alCambiar({ ...unidades, [editando.codigo]: v }); setEditando(null) }}

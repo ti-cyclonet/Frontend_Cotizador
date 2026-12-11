@@ -1,0 +1,369 @@
+'use client'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { ArrowLeft, ArrowRight, Check, CircleCheck, Minus, Plus, Search, Send, ShieldCheck } from 'lucide-react'
+import type { CotizadorPublico, EnvioCotizacion } from '@/lib/api'
+import { armarModelo, calcular, enlaceWhatsapp, mensajeWhatsapp, MINIMO_DESCUENTO, numeroWhatsapp, paraEnviar, seleccionVacia, type Seleccion } from '@/lib/cotizar'
+import { textoSobre } from '@/lib/colores'
+import { cn, dinero, dineroCorto } from '@/lib/formato'
+import { Icono } from '@/components/ui/Icono'
+import { Contador } from '@/components/ui/Contador'
+
+type Paso = 'servicios' | 'preguntas' | 'resultado' | 'contacto' | 'enviado'
+
+/**
+ * Lo que ve el cliente del negocio al escanear el QR: elige servicios,
+ * responde unas preguntas, ve su precio aproximado y lo manda por WhatsApp.
+ * En modo "vista" el negocio lo prueba tal cual, sin enviar nada.
+ */
+export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
+  datos: CotizadorPublico
+  modo?: 'publico' | 'vista'
+  alEnviar?: (c: EnvioCotizacion) => Promise<{ guardada: boolean }>
+}) {
+  const modelo = useMemo(() => armarModelo(datos), [datos])
+  const [paso, setPaso] = useState<Paso>('servicios')
+  const [sel, setSel] = useState<Seleccion>(seleccionVacia)
+  const [filtro, setFiltro] = useState<string | null>(null)
+  const [busqueda, setBusqueda] = useState('')
+  const [cliente, setCliente] = useState({ nombre: '', celular: '', nota: '' })
+  const [acepta, setAcepta] = useState(false)
+  const [enviando, setEnviando] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const raiz = useRef<HTMLDivElement>(null)
+  const primera = useRef(true)
+
+  // Cada paso empieza arriba (dentro del marco del celular en la vista, o en la página)
+  useEffect(() => {
+    if (primera.current) { primera.current = false; return }
+    const p = raiz.current?.parentElement
+    if (p && p.scrollHeight > p.clientHeight + 1) p.scrollTo({ top: 0, behavior: 'smooth' })
+    else window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [paso])
+
+  const r = calcular(modelo, sel)
+  const { principal, acento } = datos.marca
+  const sobrePrincipal = textoSobre(principal)
+  const nombre = datos.nombre || 'El negocio'
+  const wa = numeroWhatsapp(datos.whatsapp)
+  const totalOpciones = Object.keys(modelo.opciones).length
+
+  const cambiar = (id: string, d: number) => setSel((s) => {
+    const n = Math.max(0, Math.min(99, (s.items[id] ?? 0) + d))
+    const items = { ...s.items }
+    if (n) items[id] = n; else delete items[id]
+    return { ...s, items }
+  })
+  const alternar = (id: string) => setSel((s) => ({ ...s, si: s.si.includes(id) ? s.si.filter((x) => x !== id) : [...s.si, id] }))
+
+  const q = busqueda.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+  const grupos = modelo.grupos
+    .filter((g) => !filtro || g.categoria.slug === filtro)
+    .map((g) => ({ ...g, opciones: g.opciones.filter((o) => !q || `${o.nombre} ${o.resumen}`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(q)) }))
+    .filter((g) => g.opciones.length)
+
+  const siguiente = () => {
+    if (paso === 'servicios') setPaso(modelo.preguntas.length ? 'preguntas' : 'resultado')
+    else if (paso === 'preguntas') setPaso('resultado')
+    else if (paso === 'resultado') setPaso('contacto')
+  }
+  const atras = () => {
+    if (paso === 'preguntas') setPaso('servicios')
+    else if (paso === 'resultado') setPaso(modelo.preguntas.length ? 'preguntas' : 'servicios')
+    else if (paso === 'contacto') setPaso('resultado')
+  }
+
+  const mensaje = mensajeWhatsapp(datos.nombre, r, cliente)
+
+  async function enviar(e: React.FormEvent) {
+    e.preventDefault()
+    if (cliente.nombre.trim().length < 2 || !acepta) return
+    setError(null)
+    if (modo === 'vista' || !alEnviar) { setPaso('enviado'); return }
+    setEnviando(true)
+    try {
+      await alEnviar(paraEnviar(r, cliente))
+      setPaso('enviado')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No pudimos enviar tu cotización. Intenta de nuevo.')
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  const botonPrincipal = 'flex h-13 min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-[15px] font-bold shadow-elevada transition-[transform,opacity] active:scale-[0.98] disabled:opacity-40'
+
+  return (
+    <div ref={raiz} className="flex min-h-full flex-1 flex-col bg-fondo text-tinta">
+      {/* Encabezado con la marca del negocio */}
+      <header className="relative overflow-hidden px-5 pb-6 pt-6" style={{ background: `linear-gradient(140deg, ${principal}, ${principal}e6)`, color: sobrePrincipal }}>
+        <div aria-hidden className="absolute -right-12 -top-14 h-44 w-44 rounded-full opacity-30 blur-2xl" style={{ background: acento }} />
+        <div className="relative flex items-center gap-3">
+          {datos.marca.logo ? (
+            <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-2xl bg-white shadow-tarjeta">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={datos.marca.logo} alt={`Logo de ${nombre}`} className="h-[82%] w-[82%] object-contain" />
+            </span>
+          ) : (
+            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-lg font-extrabold" style={{ background: acento, color: textoSobre(acento) }}>
+              {nombre.trim().split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase()}
+            </span>
+          )}
+          <div className="min-w-0">
+            <p className="truncate text-lg font-extrabold leading-tight">{nombre}</p>
+            <p className="text-sm opacity-75">Cotiza en un minuto, sin compromiso</p>
+          </div>
+        </div>
+        {paso !== 'enviado' && (
+          <div className="relative mt-5 flex gap-1.5" aria-hidden>
+            {(['servicios', ...(modelo.preguntas.length ? ['preguntas'] : []), 'resultado', 'contacto'] as Paso[]).map((p, i, todos) => (
+              <span key={p} className="h-1.5 flex-1 overflow-hidden rounded-full" style={{ background: `${sobrePrincipal}33` }}>
+                <motion.span className="block h-full rounded-full" style={{ background: sobrePrincipal }}
+                  initial={false} animate={{ width: todos.indexOf(paso) >= i ? '100%' : '0%' }} transition={{ duration: 0.35 }} />
+              </span>
+            ))}
+          </div>
+        )}
+      </header>
+
+      <div className="flex-1 px-5 pb-6 pt-5">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={paso} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ type: 'spring', stiffness: 320, damping: 30 }}>
+            {paso === 'servicios' && (
+              <>
+                <h2 className="text-xl font-extrabold">¿Qué necesitas?</h2>
+                <p className="mt-1 text-sm text-suave">Elige uno o varios. Puedes cambiar la cantidad.</p>
+
+                {totalOpciones > 8 && (
+                  <label className="mt-4 flex h-11 items-center gap-2 rounded-2xl border border-linea bg-white px-3.5 focus-within:border-tinta/30">
+                    <Search size={17} className="text-suave" />
+                    <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar" aria-label="Buscar servicio"
+                      className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-suave/70" />
+                  </label>
+                )}
+                {modelo.grupos.length > 1 && (
+                  <div className="-mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+                    {[{ slug: null as string | null, nombre: 'Todo' }, ...modelo.grupos.map((g) => ({ slug: g.categoria.slug as string | null, nombre: g.categoria.nombre }))].map((c) => {
+                      const on = filtro === c.slug
+                      return (
+                        <button key={c.slug ?? 'todo'} type="button" onClick={() => setFiltro(c.slug)}
+                          className={cn('h-9 shrink-0 rounded-full border px-3.5 text-sm font-bold transition-colors', on ? 'border-transparent' : 'border-linea bg-white text-tinta/70')}
+                          style={on ? { background: principal, color: sobrePrincipal } : undefined}>
+                          {c.nombre}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+
+                <div className="mt-4 grid gap-6">
+                  {grupos.map((g) => (
+                    <section key={g.categoria.slug}>
+                      {modelo.grupos.length > 1 && (
+                        <h3 className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-suave">
+                          <Icono nombre={g.categoria.icono} size={14} /> {g.categoria.nombre}
+                        </h3>
+                      )}
+                      <div className="grid gap-2">
+                        {g.opciones.map((o) => {
+                          const n = sel.items[o.id] ?? 0
+                          return (
+                            <div key={o.id} className={cn('rounded-2xl border bg-white p-3.5 transition-colors', n ? 'border-transparent' : 'border-linea')}
+                              style={n ? { boxShadow: `0 0 0 2px ${acento}`, background: `${acento}0f` } : undefined}>
+                              <button type="button" onClick={() => cambiar(o.id, n ? -n : 1)} className="flex w-full items-start gap-3 text-left" aria-pressed={n > 0}>
+                                <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 transition-colors"
+                                  style={n ? { background: acento, borderColor: acento, color: textoSobre(acento) } : { borderColor: '#D6DFEA' }}>
+                                  {n > 0 && <Check size={14} strokeWidth={3} />}
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="block text-[15px] font-bold leading-snug">{o.nombre}</span>
+                                  <span className="mt-0.5 block text-[13px] leading-snug text-suave">{o.resumen}</span>
+                                </span>
+                                <span className="shrink-0 text-right">
+                                  <span className="numeros block text-sm font-extrabold">{dineroCorto(o.precio)}</span>
+                                  <span className="block text-[11px] text-suave">{o.unidad}</span>
+                                </span>
+                              </button>
+                              {n > 0 && (
+                                <div className="mt-3 flex items-center justify-end gap-2 border-t border-linea/70 pt-3">
+                                  <span className="mr-auto text-xs font-semibold text-suave">Cantidad</span>
+                                  <button type="button" onClick={() => cambiar(o.id, -1)} aria-label="Menos" className="grid h-8 w-8 place-items-center rounded-full border border-linea bg-white"><Minus size={15} /></button>
+                                  <span className="numeros w-7 text-center text-[15px] font-extrabold">{n}</span>
+                                  <button type="button" onClick={() => cambiar(o.id, 1)} aria-label="Más" className="grid h-8 w-8 place-items-center rounded-full border border-linea bg-white"><Plus size={15} /></button>
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </section>
+                  ))}
+                  {!grupos.length && <p className="py-8 text-center text-sm text-suave">No encontramos ese servicio.</p>}
+                </div>
+                {modelo.descuentos.length > 0 && (
+                  <p className="mt-5 rounded-2xl bg-white px-4 py-3 text-[13px] font-semibold text-tinta/80">
+                    Desde {MINIMO_DESCUENTO} servicios tienes {Math.abs(modelo.descuentos[0].valor)}% de descuento.
+                  </p>
+                )}
+              </>
+            )}
+
+            {paso === 'preguntas' && (
+              <>
+                <h2 className="text-xl font-extrabold">Unas preguntas más</h2>
+                <p className="mt-1 text-sm text-suave">Así el precio queda más cerca del real.</p>
+                <div className="mt-5 grid gap-2.5">
+                  {modelo.preguntas.map((p) => {
+                    const si = sel.si.includes(p.id)
+                    return (
+                      <div key={p.id} className="rounded-2xl border border-linea bg-white p-4">
+                        <p className="text-[15px] font-bold leading-snug">{p.nombre}</p>
+                        <p className="mt-0.5 text-[13px] text-suave">{p.resumen} · {p.modo === 'PORCENTAJE' ? `+${p.valor}%` : `+${dinero(p.valor)}`}</p>
+                        <div className="mt-3 grid grid-cols-2 gap-2">
+                          {[true, false].map((v) => {
+                            const on = si === v
+                            return (
+                              <button key={String(v)} type="button" onClick={() => { if (si !== v) alternar(p.id) }} aria-pressed={on}
+                                className={cn('h-10 rounded-xl border text-sm font-bold transition-colors', on ? 'border-transparent' : 'border-linea bg-white text-tinta/70')}
+                                style={on ? { background: v ? acento : '#132D46', color: textoSobre(v ? acento : '#132D46') } : undefined}>
+                                {v ? 'Sí' : 'No'}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </>
+            )}
+
+            {paso === 'resultado' && (
+              <>
+                <h2 className="text-xl font-extrabold">Tu precio aproximado</h2>
+                <div className="mt-4 rounded-3xl p-5 shadow-elevada" style={{ background: principal, color: sobrePrincipal }}>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] opacity-70">Entre</p>
+                  <p className="numeros mt-1 text-[1.9rem] font-extrabold leading-tight">
+                    <Contador valor={r.rango[0]} formato={dinero} /> <span className="opacity-50">y</span> <Contador valor={r.rango[1]} formato={dinero} />
+                  </p>
+                  <p className="mt-2 text-sm opacity-75">{nombre} te confirma el precio final por WhatsApp.</p>
+                </div>
+                <ul className="mt-4 divide-y divide-linea/70 rounded-2xl border border-linea bg-white">
+                  {r.lineas.map((l) => (
+                    <li key={l.nombre} className="flex items-start gap-3 px-4 py-3 text-sm">
+                      <span className="min-w-0 flex-1 font-semibold">{l.cantidad > 1 && <span className="text-suave">{l.cantidad} × </span>}{l.nombre}</span>
+                      <span className="numeros shrink-0 font-bold">{dinero(l.total)}</span>
+                    </li>
+                  ))}
+                  {r.ajustes.map((a) => (
+                    <li key={a.nombre} className="flex items-start gap-3 px-4 py-3 text-sm text-tinta/80">
+                      <span className="min-w-0 flex-1">{a.nombre}</span>
+                      <span className="numeros shrink-0 font-bold">{a.valor}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+
+            {paso === 'contacto' && (
+              <form id="contacto" onSubmit={enviar}>
+                <h2 className="text-xl font-extrabold">¿A quién le escribimos?</h2>
+                <p className="mt-1 text-sm text-suave">{nombre} recibe tu cotización y te responde por WhatsApp.</p>
+                <div className="mt-5 grid gap-3">
+                  <Campo etiqueta="Tu nombre" valor={cliente.nombre} alCambiar={(nombre) => setCliente((c) => ({ ...c, nombre }))} max={80} auto="name" requerido />
+                  <Campo etiqueta="Tu celular (opcional)" valor={cliente.celular} alCambiar={(celular) => setCliente((c) => ({ ...c, celular }))} max={20} auto="tel" tipo="tel" />
+                  <label className="block">
+                    <span className="text-xs font-bold uppercase tracking-[0.12em] text-suave">Algo más que deba saber (opcional)</span>
+                    <textarea value={cliente.nota} onChange={(e) => setCliente((c) => ({ ...c, nota: e.target.value }))} maxLength={500} rows={3}
+                      className="mt-1.5 w-full resize-none rounded-2xl border border-linea bg-white px-4 py-3 text-[15px] outline-none focus:border-tinta/30" />
+                  </label>
+                  <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-white p-3.5 text-[13px] leading-snug text-tinta/80">
+                    <input type="checkbox" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0" style={{ accentColor: acento }} />
+                    <span>Acepto que {nombre} use mis datos solo para responder esta cotización (Ley 1581 de 2012).</span>
+                  </label>
+                  {error && <p role="alert" className="rounded-2xl bg-chispa-50 px-4 py-3 text-sm font-semibold text-chispa-600">{error}</p>}
+                </div>
+              </form>
+            )}
+
+            {paso === 'enviado' && (
+              <div className="pt-4 text-center">
+                <motion.span initial={{ scale: 0.4, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 14 }}
+                  className="mx-auto grid h-20 w-20 place-items-center rounded-full" style={{ background: acento, color: textoSobre(acento) }}>
+                  <CircleCheck size={40} />
+                </motion.span>
+                <h2 className="mt-5 text-2xl font-extrabold">{modo === 'vista' ? 'Así termina tu cliente' : '¡Listo!'}</h2>
+                <p className="mx-auto mt-2 max-w-xs text-sm text-suave">
+                  {modo === 'vista'
+                    ? 'En la página real la cotización te llega a Kotiza y tu cliente la manda a tu WhatsApp con este mensaje:'
+                    : wa ? `Tu cotización llegó a ${nombre}. Mándala también por WhatsApp para que te respondan más rápido.` : `Tu cotización llegó a ${nombre}. Te van a contactar pronto.`}
+                </p>
+                {modo === 'vista' && (
+                  <pre className="mx-auto mt-4 max-w-sm whitespace-pre-wrap rounded-2xl rounded-tl-sm bg-[#DCF8C6] p-4 text-left font-sans text-[13px] leading-relaxed text-tinta shadow-tarjeta">{mensaje}</pre>
+                )}
+                {modo === 'publico' && wa && (
+                  <a href={enlaceWhatsapp(wa, mensaje)} target="_blank" rel="noopener noreferrer"
+                    className={cn(botonPrincipal, 'mx-auto mt-6 max-w-sm bg-[#25D366] text-white')}>
+                    <Send size={18} /> Enviar por WhatsApp
+                  </a>
+                )}
+                <button type="button" onClick={() => { setSel(seleccionVacia()); setAcepta(false); setPaso('servicios') }}
+                  className="mx-auto mt-4 block text-sm font-bold text-suave underline-offset-4 hover:underline">
+                  Hacer otra cotización
+                </button>
+              </div>
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+
+      {/* Barra de acción */}
+      {paso !== 'enviado' && (
+        <div className="sticky bottom-0 z-10 border-t border-white/70 bg-white/90 px-5 pb-[calc(0.85rem+env(safe-area-inset-bottom,0px))] pt-3 backdrop-blur-xl">
+          <div className="flex items-center gap-3">
+            {paso !== 'servicios' && (
+              <button type="button" onClick={atras} aria-label="Atrás" className="grid h-[52px] w-[52px] shrink-0 place-items-center rounded-2xl border border-linea bg-white"><ArrowLeft size={18} /></button>
+            )}
+            {paso === 'servicios' && (
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-suave">{r.cantidad ? `${r.cantidad} ${r.cantidad === 1 ? 'servicio' : 'servicios'}` : 'Nada elegido aún'}</p>
+                <p className="numeros text-lg font-extrabold">{r.total ? <>≈ <Contador valor={r.total} formato={dinero} /></> : '—'}</p>
+              </div>
+            )}
+            {paso === 'contacto' ? (
+              <button type="submit" form="contacto" disabled={cliente.nombre.trim().length < 2 || !acepta || enviando}
+                className={cn(botonPrincipal, 'flex-1')} style={{ background: principal, color: sobrePrincipal }}>
+                {enviando ? 'Enviando…' : modo === 'vista' ? 'Enviar (prueba)' : 'Enviar cotización'} <Send size={17} />
+              </button>
+            ) : (
+              <button type="button" onClick={siguiente} disabled={!r.cantidad}
+                className={cn(botonPrincipal, paso === 'servicios' ? 'w-auto min-w-[150px]' : 'flex-1')} style={{ background: principal, color: sobrePrincipal }}>
+                {paso === 'resultado' ? 'Lo quiero' : 'Continuar'} <ArrowRight size={18} />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {datos.marcaKotiza && (
+        <a href="https://cyclonet.com.co/kotiza/" target="_blank" rel="noopener noreferrer"
+          className="flex items-center justify-center gap-1.5 py-3 text-[11px] font-bold text-suave">
+          <ShieldCheck size={12} /> Hecho con Kotiza
+        </a>
+      )}
+    </div>
+  )
+}
+
+function Campo({ etiqueta, valor, alCambiar, max, auto, tipo = 'text', requerido }: {
+  etiqueta: string; valor: string; alCambiar: (v: string) => void; max: number; auto?: string; tipo?: string; requerido?: boolean
+}) {
+  return (
+    <label className="block">
+      <span className="text-xs font-bold uppercase tracking-[0.12em] text-suave">{etiqueta}</span>
+      <input value={valor} onChange={(e) => alCambiar(e.target.value)} maxLength={max} autoComplete={auto} type={tipo} required={requerido}
+        inputMode={tipo === 'tel' ? 'tel' : undefined}
+        className="mt-1.5 h-12 w-full rounded-2xl border border-linea bg-white px-4 text-[15px] font-semibold outline-none focus:border-tinta/30" />
+    </label>
+  )
+}

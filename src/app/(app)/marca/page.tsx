@@ -1,8 +1,12 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Check, ImagePlus, Loader2, Palette, RefreshCw, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react'
+import Link from 'next/link'
+import { Check, Eye, ImagePlus, Loader2, Palette, RefreshCw, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react'
+import { api } from '@/lib/api'
 import { useBorrador } from '@/lib/borrador'
+import { useCuenta } from '@/lib/cuenta'
+import { useCarga } from '@/lib/useCarga'
 import { coloresDelLogo, paraBoton, PALETA_KOTIZA, prepararLogo, sugerirPaletas, textoSobre, type Paleta } from '@/lib/colores'
 import { cn, dinero } from '@/lib/formato'
 import { Cabecera } from '@/components/app/Cabecera'
@@ -122,20 +126,20 @@ export default function Marca() {
               </div>
             )}
 
-            <div className="mt-4 grid gap-2 sm:grid-cols-3">
+            <div className="mt-4 grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(190px,1fr))]">
               {paletas.map((p, i) => {
                 const on = igual(p)
                 return (
                   <motion.button key={`${p.principal}${p.acento}`} type="button" onClick={() => elegir(p)} aria-pressed={on}
                     initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ ...resorte, delay: 0.05 + i * 0.06 }} whileTap={{ scale: 0.97 }}
-                    className={cn('relative flex items-center gap-3 rounded-2xl border p-3 text-left transition-colors',
+                    className={cn('flex min-w-0 items-center gap-3 rounded-2xl border p-3 text-left transition-colors',
                       on ? 'border-tinta bg-fondo' : 'border-linea hover:border-tinta/30')}>
-                    <span className="flex -space-x-2">
+                    <span className="flex shrink-0 -space-x-2">
                       <span className="h-9 w-9 rounded-full ring-2 ring-white" style={{ background: p.principal }} />
                       <span className="h-9 w-9 rounded-full ring-2 ring-white" style={{ background: p.acento }} />
                     </span>
-                    <span className="text-sm font-bold">{i === 0 && b.marca.logo ? 'Recomendada' : `Opción ${i + 1}`}</span>
-                    {on && <span className="absolute right-3 grid h-5 w-5 place-items-center rounded-full bg-tinta text-white"><Check size={12} strokeWidth={3} /></span>}
+                    <span className="min-w-0 flex-1 truncate text-sm font-bold">{i === 0 && b.marca.logo ? 'Recomendada' : paletas.length === 1 ? 'Colores Kotiza' : `Opción ${i + 1}`}</span>
+                    {on && <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-tinta text-white"><Check size={12} strokeWidth={3} /></span>}
                   </motion.button>
                 )
               })}
@@ -175,11 +179,15 @@ function SelectorColor({ etiqueta, valor, alCambiar, alSoltar }: { etiqueta: str
 /** Así se ve el cotizador del negocio con su logo y sus colores. */
 function VistaCliente() {
   const { borrador: b } = useBorrador()
+  const { cuenta } = useCuenta()
   const { principal, acento } = b.marca
-  const items = [
-    { nombre: 'Consulta de medicina general', precio: 80000 },
-    { nombre: 'Hemograma completo', precio: 25000 },
-  ]
+  // Dos servicios del propio catálogo del negocio (o un ejemplo si aún no tiene)
+  const { datos } = useCarga(b.sector ? (s) => api.unidades(b.sector!, [], s) : null, `marca-${b.sector}`)
+  const propios = (datos ?? []).filter((u) => u.tipo === 'SERVICIO' && u.codigo in b.unidades).slice(0, 2)
+    .map((u) => ({ nombre: u.nombre, precio: b.unidades[u.codigo] }))
+  const items = propios.length ? propios : [{ nombre: 'Tu servicio más pedido', precio: 80000 }, { nombre: 'Otro de tus servicios', precio: 25000 }]
+  const suma = items.reduce((t, i) => t + i.precio, 0)
+  const rango = [Math.round((suma * 0.95) / 1000) * 1000, Math.round((suma * 1.1) / 1000) * 1000]
   return (
     <aside className="lg:sticky lg:top-8">
       <p className="mb-2 flex items-center gap-1.5 px-1 text-xs font-bold uppercase tracking-[0.14em] text-suave"><Palette size={14} /> Así lo ve tu cliente</p>
@@ -195,25 +203,28 @@ function VistaCliente() {
         </motion.div>
         <div className="-mt-3 rounded-t-[1.4rem] bg-white px-5 pb-5 pt-5">
           <p className="text-[13px] font-extrabold text-tinta">Tu cotización</p>
-          <ul className="mt-3 grid gap-2">
+          <ul className="mt-3 grid grid-cols-1 gap-2">
             {items.map((it) => (
               <li key={it.nombre} className="flex items-center gap-2.5 rounded-xl bg-fondo px-3 py-2.5 text-[12px] font-semibold">
                 <span className="grid h-5 w-5 place-items-center rounded-full text-white transition-colors duration-500" style={{ background: acento }}><Check size={11} strokeWidth={3} /></span>
-                <span className="flex-1">{it.nombre}</span>
+                <span className="min-w-0 flex-1 truncate">{it.nombre}</span>
               </li>
             ))}
           </ul>
           <div className="mt-4 rounded-2xl p-3.5 transition-colors duration-500" style={{ background: `${acento}1a` }}>
             <p className="text-[11px] font-bold text-suave">Precio aproximado</p>
-            <p className="numeros text-lg font-extrabold" style={{ color: paraBoton(acento) }}>{dinero(95000)} – {dinero(115000)}</p>
+            <p className="numeros text-lg font-extrabold" style={{ color: paraBoton(acento) }}>{dinero(rango[0])} – {dinero(rango[1])}</p>
           </div>
           <div className="mt-4 flex h-11 items-center justify-center gap-1.5 rounded-xl text-[13px] font-bold transition-colors duration-500"
             style={{ background: principal, color: textoSobre(principal) }}>
             <Sparkles size={14} /> Deseo continuar
           </div>
-          <p className="mt-3 text-center text-[10px] text-suave">Cotizado con Kotiza</p>
+          {cuenta?.plan.marcaKotiza && <p className="mt-3 text-center text-[10px] text-suave">Hecho con Kotiza</p>}
         </div>
       </motion.div>
+      <Link href="/vista" className="mt-3 flex items-center justify-center gap-2 rounded-2xl bg-white/70 py-3 text-sm font-bold text-cian-700 transition-colors hover:bg-white">
+        <Eye size={16} /> Probarlo completo como cliente
+      </Link>
     </aside>
   )
 }

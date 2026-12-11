@@ -1,15 +1,15 @@
 'use client'
 import { Suspense, useEffect, useRef, useState } from 'react'
-import Link from 'next/link'
+import { config } from '@/lib/config'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
 import { AlertCircle, ArrowLeft, Building2, Eye, EyeOff, Loader2, Lock, Mail, MailCheck, Phone, ShieldCheck, UserRound, CalendarDays } from 'lucide-react'
 import { useSesion, ErrorSesion, type ContratoElegible } from '@/lib/sesion'
-import { legalDocument, type LegalDocKey } from '@/lib/legal'
+import { type LegalDocKey } from '@/lib/legal'
+import { DocumentoLegal } from '@/components/app/DocumentoLegal'
 import { cn } from '@/lib/formato'
 import { Logo } from '@/components/marca/Logo'
 import { Boton } from '@/components/ui/Boton'
-import { Hoja } from '@/components/ui/Hoja'
 
 type Modo = 'ingresar' | 'registro' | 'activar' | 'enviado' | 'elegir'
 
@@ -36,7 +36,7 @@ function Pantalla() {
   return (
     <main className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-10 pt-[calc(1.5rem+env(safe-area-inset-top,0px))]">
       <div className="flex items-center justify-between">
-        <Link href="/bienvenida" aria-label="Volver" className="grid h-10 w-10 place-items-center rounded-xl text-tinta/70 hover:bg-white"><ArrowLeft size={20} /></Link>
+        <a href={config.landing} aria-label="Conoce Kotiza" className="grid h-10 w-10 place-items-center rounded-xl text-tinta/70 hover:bg-white"><ArrowLeft size={20} /></a>
         <span className="flex items-center gap-1.5 text-xs font-bold text-suave"><ShieldCheck size={14} className="text-cian-700" /> Cuenta CycloNet</span>
       </div>
 
@@ -123,7 +123,7 @@ function Pantalla() {
 
 /** Solo rutas internas (evita redirigir a otro sitio con ?siguiente=). */
 function seguro(ruta: string | null) {
-  return ruta && ruta.startsWith('/') && !ruta.startsWith('//') ? ruta : '/inicio'
+  return ruta && ruta.startsWith('/') && !ruta.startsWith('//') ? ruta : '/'
 }
 
 /* ------------------------------------------------------------------ */
@@ -310,27 +310,5 @@ function Elegir({ contratos, alElegir }: { contratos: ContratoElegible[]; alEleg
         ))}
       </ul>
     </>
-  )
-}
-
-function DocumentoLegal({ clave, alCerrar }: { clave: LegalDocKey | null; alCerrar: () => void }) {
-  const doc = legalDocument(clave)
-  return (
-    <Hoja abierta={!!doc} alCerrar={alCerrar} titulo={doc?.title ?? 'Documento'}>
-      {doc && (
-        <article className="pb-4 pt-1 text-sm leading-relaxed text-suave">
-          <h2 className="pr-10 text-xl font-extrabold text-tinta">{doc.title}</h2>
-          <p className="mt-1 text-xs">Versión {doc.version}</p>
-          <p className="mt-4">{doc.intro}</p>
-          {doc.sections.map((s) => (
-            <section key={s.heading} className="mt-5">
-              <h3 className="font-extrabold text-tinta">{s.heading}</h3>
-              {s.paragraphs?.map((p) => <p key={p} className="mt-2">{p}</p>)}
-              {s.items && <ul className="mt-2 list-disc space-y-1.5 pl-5">{s.items.map((i) => <li key={i}>{i}</li>)}</ul>}
-            </section>
-          ))}
-        </article>
-      )}
-    </Hoja>
   )
 }

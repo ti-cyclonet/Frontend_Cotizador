@@ -1,13 +1,15 @@
 'use client'
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronRight, ExternalLink, Globe, LogOut, Palette, ReceiptText, RotateCcw, ShieldCheck, Sparkles, Stethoscope } from 'lucide-react'
+import { ChevronRight, ChevronsUpDown, ExternalLink, Globe, LogOut, MapPin, Palette, ReceiptText, RotateCcw, ShieldCheck, Sparkles, Store } from 'lucide-react'
+import { CIUDADES } from '@/lib/ciudades'
 import { useSesion } from '@/lib/sesion'
 import { config } from '@/lib/config'
 import { api } from '@/lib/api'
 import { useBorrador } from '@/lib/borrador'
+import { etiquetaPlan, useCuenta } from '@/lib/cuenta'
+import { SelectorNegocio } from '@/components/app/SelectorNegocio'
 import { useCarga } from '@/lib/useCarga'
 import { cn } from '@/lib/formato'
 import { Boton } from '@/components/ui/Boton'
@@ -17,13 +19,18 @@ import { useAviso } from '@/components/app/Aviso'
 import { LogoNegocio } from '@/components/app/LogoNegocio'
 
 export default function Perfil() {
-  const { borrador: b, listo, actualizar, reiniciar } = useBorrador()
+  const { borrador: b, listo, actualizar, reiniciar, negocios } = useBorrador()
+  const { cuenta } = useCuenta()
+  const [selector, setSelector] = useState(false)
+  const [borrando, setBorrando] = useState(false)
   const { datos: sector } = useCarga(b.sector ? (s) => api.sector(b.sector!, s) : null, `sector-${b.sector}`)
   const avisar = useAviso()
   const router = useRouter()
   const sesion = useSesion()
   const [nombre, setNombre] = useState('')
   const [confirmar, setConfirmar] = useState(false)
+  const [editaCiudad, setEditaCiudad] = useState(false)
+  const [ciudad, setCiudad] = useState('')
 
   useEffect(() => { if (listo) setNombre(b.negocio) }, [listo, b.negocio])
   if (!listo) return null
@@ -32,9 +39,11 @@ export default function Perfil() {
   const cambio = nombre.trim() !== b.negocio
 
   const filas = [
-    { icono: Stethoscope, titulo: 'Sector y especialidades', texto: sector ? `${sector.nombre} · ${especialidades.join(', ') || 'sin elegir'}` : 'Sin configurar', correr: () => { actualizar({ paso: 1 }); router.push('/empezar') } },
+    { icono: ChevronsUpDown, titulo: 'Mis cotizadores', texto: negocios.length > 1 ? `${negocios.length} cotizadores · cambia o crea otro` : 'Crea otro para otra sede o negocio', correr: () => setSelector(true) },
+    { icono: Store, titulo: 'Sector y especialidades', texto: sector ? `${sector.nombre} · ${especialidades.join(', ') || 'sin elegir'}` : 'Sin configurar', correr: () => { actualizar({ paso: 1 }); router.push('/empezar') } },
+    { icono: MapPin, titulo: 'Ciudad', texto: b.ciudad ? `${b.ciudad} · Kotiza te sugiere los precios de tu zona` : 'Ponla para ver los precios de tu zona', correr: () => { setCiudad(b.ciudad); setEditaCiudad(true) } },
     { icono: Palette, titulo: 'Tu marca', texto: b.marca.logo ? 'Logo y colores listos' : 'Sube tu logo y elige tus colores', correr: () => router.push('/marca') },
-    { icono: Sparkles, titulo: 'Plan', texto: 'Gratis', pronto: true },
+    { icono: Sparkles, titulo: 'Plan', texto: etiquetaPlan(cuenta), correr: () => router.push('/planes') },
   ]
 
   return (
@@ -70,14 +79,14 @@ export default function Perfil() {
         {filas.map((f, i) => (
           <motion.li key={f.titulo} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 + i * 0.05 }}
             className={cn(i > 0 && 'border-t border-linea/70')}>
-            <button type="button" onClick={f.pronto ? () => avisar('Muy pronto') : f.correr}
+            <button type="button" onClick={f.correr}
               className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-fondo/60">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-cian-50 text-cian-700"><f.icono size={18} /></span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[15px] font-bold">{f.titulo}</span>
                 <span className="block truncate text-[13px] text-suave">{f.texto}</span>
               </span>
-              {f.pronto ? <span className="rounded-full bg-fondo px-2 py-0.5 text-[10px] font-bold text-suave">Pronto</span> : <ChevronRight size={18} className="text-suave" />}
+              <ChevronRight size={18} className="text-suave" />
             </button>
           </motion.li>
         ))}
@@ -110,24 +119,40 @@ export default function Perfil() {
       </div>
 
       <div className="mt-4 grid gap-2 sm:grid-cols-2">
-        <Link href="/bienvenida" className="flex items-center gap-3 rounded-xl2 border border-white bg-white/70 px-4 py-3.5 text-sm font-bold text-tinta/80 transition-colors hover:bg-white">
-          <Globe size={18} className="text-cian-700" /> Ver página de bienvenida
-        </Link>
+        <a href={config.landing} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-xl2 border border-white bg-white/70 px-4 py-3.5 text-sm font-bold text-tinta/80 transition-colors hover:bg-white">
+          <Globe size={18} className="text-cian-700" /> Conoce Kotiza
+        </a>
         <button type="button" onClick={() => setConfirmar(true)}
           className="flex items-center gap-3 rounded-xl2 border border-white bg-white/70 px-4 py-3.5 text-left text-sm font-bold text-chispa-600 transition-colors hover:bg-white">
-          <RotateCcw size={18} /> Empezar de cero
+          <RotateCcw size={18} /> Borrar este cotizador
         </button>
       </div>
 
-      <p className="mt-8 text-center text-xs text-suave">Kotiza · versión de prueba · tus datos viven en este dispositivo</p>
+      <p className="mt-8 text-center text-xs text-suave">Kotiza · tus cotizadores se guardan en tu cuenta CycloNet</p>
 
-      <Hoja abierta={confirmar} alCerrar={() => setConfirmar(false)} titulo="Empezar de cero">
+      <SelectorNegocio abierto={selector} alCerrar={() => setSelector(false)} />
+
+      <Hoja abierta={editaCiudad} alCerrar={() => setEditaCiudad(false)} titulo="Ciudad">
+        <form className="pb-2 pt-2" onSubmit={(e) => { e.preventDefault(); actualizar({ ciudad: ciudad.trim() }); setEditaCiudad(false); avisar('Ciudad guardada') }}>
+          <h2 className="pr-10 text-xl font-extrabold">¿En qué ciudad atiendes?</h2>
+          <p className="mt-2 text-sm text-suave">Kotiza aprende de lo que cobran los negocios de cada ciudad y te sugiere precios de tu zona.</p>
+          <input autoFocus value={ciudad} onChange={(e) => setCiudad(e.target.value)} maxLength={60} list="ciudades-perfil" placeholder="Ej.: Medellín" aria-label="Ciudad"
+            className="mt-4 h-12 w-full rounded-2xl border border-linea px-4 text-[15px] font-semibold outline-none focus:border-cian focus:ring-4 focus:ring-cian/15" />
+          <datalist id="ciudades-perfil">{CIUDADES.map((c) => <option key={c} value={c} />)}</datalist>
+          <Boton type="submit" className="mt-5 w-full">Guardar</Boton>
+        </form>
+      </Hoja>
+
+      <Hoja abierta={confirmar} alCerrar={() => setConfirmar(false)} titulo="Borrar este cotizador">
         <div className="pb-2 pt-2">
-          <h2 className="pr-10 text-xl font-extrabold">¿Empezar de cero?</h2>
-          <p className="mt-2 text-sm text-suave">Se borran el nombre, las especialidades y los precios que pusiste en este dispositivo. No se puede deshacer.</p>
+          <h2 className="pr-10 text-xl font-extrabold">¿Borrar {b.negocio || 'este cotizador'}?</h2>
+          <p className="mt-2 text-sm text-suave">Se borran su catálogo, su marca y sus cotizaciones, y su QR deja de funcionar. No se puede deshacer.</p>
           <div className="mt-6 flex gap-3">
             <Boton variante="suave" className="flex-1" onClick={() => setConfirmar(false)}>Cancelar</Boton>
-            <Boton className="flex-1 bg-chispa-600 hover:bg-chispa" onClick={() => { reiniciar(); router.push('/bienvenida') }}>Sí, borrar</Boton>
+            <Boton className="flex-1 bg-chispa-600 hover:bg-chispa" disabled={borrando} onClick={async () => {
+              setBorrando(true)
+              try { await reiniciar(); setConfirmar(false); router.push('/') } catch (e) { avisar(e instanceof Error ? e.message : 'No pudimos borrarlo') } finally { setBorrando(false) }
+            }}>{borrando ? 'Borrando…' : 'Sí, borrar'}</Boton>
           </div>
         </div>
       </Hoja>

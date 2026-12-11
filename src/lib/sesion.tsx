@@ -40,6 +40,8 @@ interface Ctx {
   listo: boolean
   token: string | null
   correo: string
+  /** id de la cuenta CycloNet (sub del token) */
+  cuentaId: string | null
   conectado: boolean
   ingresar: (correo: string, clave: string) => Promise<ResultadoIngreso>
   completarIngreso: (correo: string, contratoId: string, tokenSeleccion: string) => Promise<void>
@@ -146,7 +148,7 @@ export function SesionProvider({ children }: { children: React.ReactNode }) {
   const salir = useCallback(() => guardar(null), [guardar])
 
   const valor: Ctx = {
-    listo, token, correo: carga?.email ?? '', conectado: !!carga,
+    listo, token, correo: carga?.email ?? '', cuentaId: carga?.sub ?? null, conectado: !!carga,
     ingresar, completarIngreso, registrar, activar, existeCuenta, salir,
   }
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>

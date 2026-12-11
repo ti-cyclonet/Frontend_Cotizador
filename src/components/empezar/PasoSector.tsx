@@ -15,7 +15,7 @@ export function PasoSector({ elegido, alElegir }: { elegido: string | null; alEl
     <>
       <Encabezado etiqueta="Paso 1 de 3" titulo="¿A qué se dedica tu negocio?" texto="Así te mostramos los servicios y precios de tu sector." />
       {error ? <ErrorCarga mensaje={error} reintentar={reintentar} /> : !datos ? <Esqueleto filas={4} alto="h-[88px]" /> : (
-        <motion.ul variants={cascada.contenedor} initial="initial" animate="animate" className="grid gap-3 sm:grid-cols-2">
+        <motion.ul variants={cascada.contenedor} initial="initial" animate="animate" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {datos.map((s) => {
             const on = elegido === s.slug
             return (

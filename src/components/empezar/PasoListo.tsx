@@ -1,7 +1,7 @@
 'use client'
 import { motion } from 'framer-motion'
 import Link from 'next/link'
-import { LayoutDashboard, PencilLine } from 'lucide-react'
+import { Eye, LayoutDashboard, PencilLine } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useCarga } from '@/lib/useCarga'
 import { dineroCorto, precioUnidad } from '@/lib/formato'
@@ -79,7 +79,8 @@ export function PasoListo({ sector, especialidades, unidades, alRevisar }: {
 
       <div className="mx-auto mt-8 grid max-w-sm gap-3">
         <Link href="/inicio" className={claseBoton('primario', 'w-full')}><Brillo /><span className="relative inline-flex items-center gap-2"><LayoutDashboard size={18} /> Ir a mi panel</span></Link>
-        <Boton variante="suave" className="w-full" onClick={alRevisar}><PencilLine size={18} /> Revisar mis precios</Boton>
+        <Link href="/vista" className={claseBoton('suave', 'w-full')}><Eye size={18} /> Ver cómo lo ve mi cliente</Link>
+        <Boton variante="fantasma" className="w-full" onClick={alRevisar}><PencilLine size={18} /> Revisar mis precios</Boton>
       </div>
     </div>
   )

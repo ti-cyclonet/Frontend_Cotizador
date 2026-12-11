@@ -9,4 +9,6 @@ export const config = {
   authoriza: (process.env.NEXT_PUBLIC_AUTHORIZA_URL || 'http://localhost:3000/api').replace(/\/$/, ''),
   factonet: process.env.NEXT_PUBLIC_FACTONET_URL || 'http://localhost:4202',
   aplicacion: 'Kotiza',
+  /** Presentación de Kotiza (fuera de la app) */
+  landing: process.env.NEXT_PUBLIC_LANDING_URL || 'https://cyclonet.com.co/kotiza/',
 }
