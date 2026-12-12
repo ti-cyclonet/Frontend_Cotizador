@@ -30,6 +30,8 @@ export interface Borrador {
   presentacion: Presentacion
   /** Ciudad donde atiende ('' si no la ha puesto): con ella Kotiza sugiere los precios de su zona */
   ciudad: string
+  /** Ya pasó (o saltó) las preguntas de bienvenida: entra directo al panel */
+  bienvenida: boolean
   actualizado: number
 }
 
@@ -60,7 +62,7 @@ export const presentacionVacia = (): Presentacion => ({
 })
 
 export const borradorVacio = (): Borrador => ({
-  paso: 0, negocio: '', sector: null, especialidades: [], unidades: {}, precargadoPara: null, marca: marcaVacia(), presentacion: presentacionVacia(), whatsapp: '', ciudad: '', actualizado: Date.now(),
+  paso: 0, negocio: '', sector: null, especialidades: [], unidades: {}, precargadoPara: null, marca: marcaVacia(), presentacion: presentacionVacia(), whatsapp: '', ciudad: '', bienvenida: false, actualizado: Date.now(),
 })
 
 const nuevoId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -83,6 +85,9 @@ const claveCuenta = (cuentaId: string) => `kotiza-negocios-v2:${cuentaId}`
 
 /** El negocio ya armó su catálogo (terminó el asistente). */
 export const catalogoListo = (b: Borrador) => Boolean(b.sector && Object.keys(b.unidades).length)
+
+/** Ya respondió (o saltó) la bienvenida: su lugar es el panel, donde termina el cotizador */
+export const bienvenidaHecha = (b: Borrador) => Boolean(b.bienvenida || b.sector || b.negocio.trim() || catalogoListo(b))
 
 const pendiente = (n: NegocioLocal) => catalogoListo(n) && n.sincronizado !== n.actualizado && n.error !== 'LIMITE_NEGOCIOS'
 const enBlanco = (n: NegocioLocal) => !n.sector && !n.negocio && !n.slug

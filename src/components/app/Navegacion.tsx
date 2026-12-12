@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Bell, ChevronsUpDown, Eye, Palette, Plus, QrCode, Sparkles, Tags, X } from 'lucide-react'
+import { Bell, ChevronsUpDown, Eye, Palette, Plus, QrCode, Sparkles, X } from 'lucide-react'
 import { useBorrador } from '@/lib/borrador'
 import { etiquetaPlan, useCuenta } from '@/lib/cuenta'
 import { hace, useCotizaciones } from '@/lib/cotizaciones'
@@ -21,9 +21,8 @@ export { iniciales } from './LogoNegocio'
 function useAcciones() {
   const router = useRouter()
   return [
-    { clave: 'qr', etiqueta: 'Mi QR', icono: QrCode, correr: () => router.push('/qr') },
     { clave: 'marca', etiqueta: 'Mi marca', icono: Palette, correr: () => router.push('/marca') },
-    { clave: 'precios', etiqueta: 'Precios', icono: Tags, grande: true, correr: () => router.push('/catalogo') },
+    { clave: 'qr', etiqueta: 'Mi QR', icono: QrCode, grande: true, correr: () => router.push('/qr') },
     { clave: 'vista', etiqueta: 'Vista cliente', icono: Eye, correr: () => router.push('/vista') },
   ]
 }
@@ -32,14 +31,15 @@ function useAcciones() {
 /* Celular: barra superior                                              */
 /* ------------------------------------------------------------------ */
 export function BarraSuperior() {
-  const { borrador } = useBorrador()
+  const enPerfil = usePathname() === '/perfil'
   const [avisos, setAvisos] = useState(false)
 
   return (
     <>
       <header className="fixed inset-x-0 top-0 z-50 border-b border-white/60 bg-fondo/75 pt-[env(safe-area-inset-top,0px)] backdrop-blur-xl lg:hidden">
         <div className="flex h-14 items-center justify-between px-4">
-          <Link href="/perfil" aria-label="Perfil" className="rounded-xl shadow-tarjeta">
+          <Link href="/perfil" aria-label="Perfil" aria-current={enPerfil ? 'page' : undefined}
+            className="rounded-xl shadow-tarjeta ring-cian/60 ring-offset-2 ring-offset-fondo aria-[current=page]:ring-2">
             <LogoNegocio className="h-9 w-9 rounded-xl" />
           </Link>
           <Link href="/inicio" aria-label="Inicio"><Logo className="text-[22px]" /></Link>

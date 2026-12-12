@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { Check, Plus, Sparkles } from 'lucide-react'
-import { catalogoListo, useBorrador } from '@/lib/borrador'
+import { bienvenidaHecha, catalogoListo, useBorrador } from '@/lib/borrador'
 import { useCuenta } from '@/lib/cuenta'
 import { cn } from '@/lib/formato'
 import { Hoja } from '@/components/ui/Hoja'
@@ -32,7 +32,7 @@ export function SelectorNegocio({ abierto, alCerrar }: { abierto: boolean; alCer
             const on = n.id === activo.id
             return (
               <motion.li key={n.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
-                <button type="button" onClick={() => { cambiar(n.id); alCerrar(); router.push(catalogoListo(n) ? '/inicio' : n.sector ? '/empezar' : '/bienvenida') }}
+                <button type="button" onClick={() => { cambiar(n.id); alCerrar(); router.push(bienvenidaHecha(n) ? '/inicio' : '/bienvenida') }}
                   className={cn('flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-colors', on ? 'border-tinta bg-fondo' : 'border-linea hover:border-tinta/30')}>
                   <LogoNegocio negocio={n} className="h-11 w-11 shrink-0 rounded-xl" texto="text-sm" />
                   <span className="min-w-0 flex-1">
