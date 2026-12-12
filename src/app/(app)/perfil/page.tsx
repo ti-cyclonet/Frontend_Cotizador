@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronRight, ChevronsUpDown, ExternalLink, Globe, LogOut, MapPin, Palette, ReceiptText, RotateCcw, ShieldCheck, Sparkles, Store } from 'lucide-react'
+import { ChevronRight, ChevronsUpDown, ExternalLink, Globe, LogOut, MapPin, Palette, Presentation, ReceiptText, RotateCcw, ShieldCheck, Sparkles, Store } from 'lucide-react'
 import { ciudadExacta } from '@/lib/ciudades'
 import { SugerenciasCiudad } from '@/components/app/SugerenciasCiudad'
 import { useSesion } from '@/lib/sesion'
@@ -49,6 +49,7 @@ export default function Perfil() {
     { icono: Store, titulo: 'Sector y especialidades', texto: sector ? `${sector.nombre} · ${especialidades.join(', ') || 'sin elegir'}` : 'Sin configurar', correr: () => { actualizar({ paso: 1 }); router.push('/empezar') } },
     { icono: MapPin, titulo: 'Ciudad', texto: b.ciudad ? `${b.ciudad} · Kotiza te sugiere los precios de tu zona` : 'Ponla para ver los precios de tu zona', correr: () => { setCiudad(b.ciudad); setEditaCiudad(true) } },
     { icono: Palette, titulo: 'Tu marca', texto: b.marca.logo ? 'Logo y colores listos' : 'Sube tu logo y elige tus colores', correr: () => router.push('/marca') },
+    { icono: Presentation, titulo: 'Presentación', texto: b.presentacion.activa ? 'Tu cliente la ve antes de cotizar' : 'Una portada con tu foto antes de cotizar', correr: () => router.push('/presentacion') },
     { icono: Sparkles, titulo: 'Plan', texto: etiquetaPlan(cuenta), correr: () => router.push('/planes') },
   ]
 

@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowLeft, ArrowRight, Check, CircleCheck, Minus, Plus, Search, Send, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, CircleCheck, Clock, House, MapPin, Minus, Plus, Search, Send, ShieldCheck } from 'lucide-react'
 import type { CotizadorPublico, EnvioCotizacion } from '@/lib/api'
 import { armarModelo, calcular, enlaceWhatsapp, mensajeWhatsapp, MINIMO_DESCUENTO, numeroWhatsapp, paraEnviar, seleccionVacia, type Seleccion } from '@/lib/cotizar'
 import { textoSobre } from '@/lib/colores'
@@ -9,10 +9,11 @@ import { cn, dinero, dineroCorto } from '@/lib/formato'
 import { Icono } from '@/components/ui/Icono'
 import { Contador } from '@/components/ui/Contador'
 
-type Paso = 'servicios' | 'preguntas' | 'resultado' | 'contacto' | 'enviado'
+type Paso = 'portada' | 'servicios' | 'preguntas' | 'resultado' | 'contacto' | 'enviado'
 
 /**
- * Lo que ve el cliente del negocio al escanear el QR: elige servicios,
+ * Lo que ve el cliente del negocio al escanear el QR: la portada del negocio
+ * (si la encendió), elige servicios,
  * responde unas preguntas, ve su precio aproximado y lo manda por WhatsApp.
  * En modo "vista" el negocio lo prueba tal cual, sin enviar nada.
  */
@@ -22,7 +23,8 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
   alEnviar?: (c: EnvioCotizacion) => Promise<{ guardada: boolean }>
 }) {
   const modelo = useMemo(() => armarModelo(datos), [datos])
-  const [paso, setPaso] = useState<Paso>('servicios')
+  const presentacion = datos.presentacion?.activa ? datos.presentacion : null
+  const [paso, setPaso] = useState<Paso>(presentacion ? 'portada' : 'servicios')
   const [sel, setSel] = useState<Seleccion>(seleccionVacia)
   const [filtro, setFiltro] = useState<string | null>(null)
   const [busqueda, setBusqueda] = useState('')
@@ -93,6 +95,15 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
 
   const botonPrincipal = 'flex h-13 min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-[15px] font-bold shadow-elevada transition-[transform,opacity] active:scale-[0.98] disabled:opacity-40'
 
+  if (paso === 'portada' && presentacion) {
+    return (
+      <div ref={raiz} className="flex min-h-full flex-1 flex-col bg-fondo text-tinta">
+        <Portada datos={datos} p={presentacion} alEmpezar={() => setPaso('servicios')} />
+        {datos.marcaKotiza && <HechoConKotiza />}
+      </div>
+    )
+  }
+
   return (
     <div ref={raiz} className="flex min-h-full flex-1 flex-col bg-fondo text-tinta">
       {/* Encabezado con la marca del negocio */}
@@ -109,10 +120,16 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
               {nombre.trim().split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase()}
             </span>
           )}
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="truncate text-lg font-extrabold leading-tight">{nombre}</p>
             <p className="text-sm opacity-75">Cotiza en un minuto, sin compromiso</p>
           </div>
+          {presentacion && paso === 'servicios' && (
+            <button type="button" onClick={() => setPaso('portada')} aria-label={`Volver a la presentación de ${nombre}`} title="Volver al inicio"
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-full transition-colors" style={{ background: `${sobrePrincipal}1f` }}>
+              <House size={18} />
+            </button>
+          )}
         </div>
         {paso !== 'enviado' && (
           <div className="relative mt-5 flex gap-1.5" aria-hidden>
@@ -345,13 +362,96 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
         </div>
       )}
 
-      {datos.marcaKotiza && (
-        <a href="https://cyclonet.com.co/kotiza/" target="_blank" rel="noopener noreferrer"
-          className="flex items-center justify-center gap-1.5 py-3 text-[11px] font-bold text-suave">
-          <ShieldCheck size={12} /> Hecho con Kotiza
-        </a>
-      )}
+      {datos.marcaKotiza && <HechoConKotiza />}
     </div>
+  )
+}
+
+const HechoConKotiza = () => (
+  <a href="https://cyclonet.com.co/kotiza/" target="_blank" rel="noopener noreferrer"
+    className="flex items-center justify-center gap-1.5 py-3 text-[11px] font-bold text-suave">
+    <ShieldCheck size={12} /> Hecho con Kotiza
+  </a>
+)
+
+function LogoMarca({ datos, className }: { datos: CotizadorPublico; className?: string }) {
+  const nombre = datos.nombre || 'El negocio'
+  const { acento, logo } = datos.marca
+  return logo ? (
+    <span className={cn('grid shrink-0 place-items-center overflow-hidden bg-white shadow-tarjeta', className)}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={logo} alt={`Logo de ${nombre}`} className="h-[82%] w-[82%] object-contain" />
+    </span>
+  ) : (
+    <span className={cn('grid shrink-0 place-items-center text-xl font-extrabold shadow-tarjeta', className)} style={{ background: acento, color: textoSobre(acento) }}>
+      {nombre.trim().split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase()}
+    </span>
+  )
+}
+
+/** Portada del negocio antes de cotizar: foto, quiénes son, qué los distingue y dónde están. */
+function Portada({ datos, p, alEmpezar }: { datos: CotizadorPublico; p: NonNullable<CotizadorPublico['presentacion']>; alEmpezar: () => void }) {
+  const { principal, acento } = datos.marca
+  const sobrePrincipal = textoSobre(principal)
+  const nombre = datos.nombre || 'El negocio'
+  const titulo = p.titulo.trim() || nombre
+  const destacados = p.destacados.map((d) => d.trim()).filter(Boolean)
+  const entrar = (i: number) => ({ initial: { opacity: 0, y: 12 }, animate: { opacity: 1, y: 0 }, transition: { delay: 0.08 + i * 0.07, duration: 0.45, ease: [0.22, 1, 0.36, 1] as const } })
+
+  return (
+    <>
+      {/* Foto (o los colores del negocio si no hay foto) */}
+      <div className="relative">
+        {p.portada ? (
+          <div className="relative aspect-[3/2] w-full overflow-hidden" style={{ background: principal }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={p.portada} alt={`Foto de ${nombre}`} className="h-full w-full object-cover" />
+            <div aria-hidden className="absolute inset-0" style={{ background: `linear-gradient(180deg, transparent 45%, ${principal}cc)` }} />
+          </div>
+        ) : (
+          <div className="relative h-40 overflow-hidden" style={{ background: `linear-gradient(140deg, ${principal}, ${principal}e6)` }}>
+            <div aria-hidden className="absolute -right-10 -top-12 h-48 w-48 rounded-full opacity-40 blur-2xl" style={{ background: acento }} />
+            <div aria-hidden className="absolute -bottom-16 left-6 h-40 w-40 rounded-full opacity-20 blur-2xl" style={{ background: acento }} />
+          </div>
+        )}
+        <motion.div {...entrar(0)} className="absolute -bottom-9 left-5">
+          <LogoMarca datos={datos} className="h-[72px] w-[72px] rounded-[1.35rem] ring-4 ring-fondo" />
+        </motion.div>
+      </div>
+
+      <div className="flex-1 px-5 pb-6 pt-12">
+        <motion.p {...entrar(1)} className="text-xs font-bold uppercase tracking-[0.14em] text-suave">{nombre}</motion.p>
+        <motion.h1 {...entrar(1)} className="mt-1 text-[1.65rem] font-extrabold leading-tight">{titulo}</motion.h1>
+        {p.texto.trim() && <motion.p {...entrar(2)} className="mt-3 whitespace-pre-line text-[15px] leading-relaxed text-tinta/80">{p.texto}</motion.p>}
+
+        {destacados.length > 0 && (
+          <motion.ul {...entrar(3)} className="mt-5 grid gap-2">
+            {destacados.map((d) => (
+              <li key={d} className="flex items-start gap-3 rounded-2xl bg-white px-3.5 py-3 text-[14px] font-semibold shadow-tarjeta">
+                <span className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full" style={{ background: acento, color: textoSobre(acento) }}><Check size={12} strokeWidth={3} /></span>
+                <span className="min-w-0">{d}</span>
+              </li>
+            ))}
+          </motion.ul>
+        )}
+
+        {(p.direccion.trim() || p.horario.trim()) && (
+          <motion.div {...entrar(4)} className="mt-4 grid gap-2.5 rounded-2xl border border-linea bg-white p-4 text-[14px]">
+            {p.direccion.trim() && <p className="flex items-start gap-2.5"><MapPin size={17} className="mt-0.5 shrink-0 text-suave" /> <span className="min-w-0">{p.direccion}</span></p>}
+            {p.horario.trim() && <p className="flex items-start gap-2.5"><Clock size={17} className="mt-0.5 shrink-0 text-suave" /> <span className="min-w-0">{p.horario}</span></p>}
+          </motion.div>
+        )}
+      </div>
+
+      <div className="sticky bottom-0 z-10 border-t border-white/70 bg-white/90 px-5 pb-[calc(0.85rem+env(safe-area-inset-bottom,0px))] pt-3 backdrop-blur-xl">
+        <button type="button" onClick={alEmpezar}
+          className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-[15px] font-bold shadow-elevada transition-transform active:scale-[0.98]"
+          style={{ background: principal, color: sobrePrincipal }}>
+          {p.boton.trim() || 'Cotizar ahora'} <ArrowRight size={18} />
+        </button>
+        <p className="mt-2 text-center text-[12px] text-suave">Precio aproximado en un minuto, sin compromiso</p>
+      </div>
+    </>
   )
 }
 

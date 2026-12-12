@@ -149,3 +149,32 @@ function cargar(src: string) {
     img.src = src
   })
 }
+
+/** Foto de portada reducida en el navegador: máx. 1080 px de ancho, WebP (o JPEG). */
+export async function prepararPortada(archivo: File): Promise<string> {
+  if (!archivo.type.startsWith('image/')) throw new Error('Elige una foto (JPG, PNG o WebP).')
+  if (archivo.size > 12 * 1024 * 1024) throw new Error('La foto pesa más de 12 MB. Prueba con una más liviana.')
+  const url = URL.createObjectURL(archivo)
+  try {
+    const img = await cargar(url)
+    const ancho = img.width || 1080
+    const alto = img.height || 720
+    // Recorte 3:2 al centro: así se ve igual en todos los celulares
+    const proporcion = 3 / 2
+    const recorteW = ancho / alto > proporcion ? alto * proporcion : ancho
+    const recorteH = ancho / alto > proporcion ? alto : ancho / proporcion
+    const w = Math.round(Math.min(1080, recorteW))
+    const h = Math.round(w / proporcion)
+    const lienzo = document.createElement('canvas')
+    lienzo.width = w; lienzo.height = h
+    lienzo.getContext('2d')!.drawImage(img, (ancho - recorteW) / 2, (alto - recorteH) / 2, recorteW, recorteH, 0, 0, w, h)
+    for (const calidad of [0.78, 0.65, 0.5]) {
+      const webp = lienzo.toDataURL('image/webp', calidad)
+      const foto = webp.startsWith('data:image/webp') ? webp : lienzo.toDataURL('image/jpeg', calidad)
+      if (foto.length <= 650_000) return foto
+    }
+    throw new Error('No pudimos reducir esa foto. Prueba con otra.')
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
