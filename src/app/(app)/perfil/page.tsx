@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronRight, ChevronsUpDown, ExternalLink, Globe, LogOut, MapPin, Palette, ReceiptText, RotateCcw, ShieldCheck, Sparkles, Store } from 'lucide-react'
-import { CIUDADES } from '@/lib/ciudades'
+import { ciudadExacta } from '@/lib/ciudades'
+import { SugerenciasCiudad } from '@/components/app/SugerenciasCiudad'
 import { useSesion } from '@/lib/sesion'
 import { config } from '@/lib/config'
 import { api } from '@/lib/api'
@@ -31,6 +32,11 @@ export default function Perfil() {
   const [confirmar, setConfirmar] = useState(false)
   const [editaCiudad, setEditaCiudad] = useState(false)
   const [ciudad, setCiudad] = useState('')
+  const guardarCiudad = (c: string) => {
+    const final = ciudadExacta(c) ?? c.trim()
+    actualizar({ ciudad: final }); setEditaCiudad(false)
+    avisar(final ? `Ciudad: ${final}` : 'Atiendes en todo el país')
+  }
 
   useEffect(() => { if (listo) setNombre(b.negocio) }, [listo, b.negocio])
   if (!listo) return null
@@ -133,13 +139,16 @@ export default function Perfil() {
       <SelectorNegocio abierto={selector} alCerrar={() => setSelector(false)} />
 
       <Hoja abierta={editaCiudad} alCerrar={() => setEditaCiudad(false)} titulo="Ciudad">
-        <form className="pb-2 pt-2" onSubmit={(e) => { e.preventDefault(); actualizar({ ciudad: ciudad.trim() }); setEditaCiudad(false); avisar('Ciudad guardada') }}>
+        <form className="pb-2 pt-2" onSubmit={(e) => { e.preventDefault(); guardarCiudad(ciudad) }}>
           <h2 className="pr-10 text-xl font-extrabold">¿En qué ciudad atiendes?</h2>
           <p className="mt-2 text-sm text-suave">Kotiza aprende de lo que cobran los negocios de cada ciudad y te sugiere precios de tu zona.</p>
-          <input autoFocus value={ciudad} onChange={(e) => setCiudad(e.target.value)} maxLength={60} list="ciudades-perfil" placeholder="Ej.: Medellín" aria-label="Ciudad"
+          <input autoFocus value={ciudad} onChange={(e) => setCiudad(e.target.value)} maxLength={60} placeholder="Escribe tu ciudad" aria-label="Ciudad" autoComplete="off"
             className="mt-4 h-12 w-full rounded-2xl border border-linea px-4 text-[15px] font-semibold outline-none focus:border-cian focus:ring-4 focus:ring-cian/15" />
-          <datalist id="ciudades-perfil">{CIUDADES.map((c) => <option key={c} value={c} />)}</datalist>
-          <Boton type="submit" className="mt-5 w-full">Guardar</Boton>
+          <SugerenciasCiudad texto={ciudad} elegida={b.ciudad} alElegir={guardarCiudad} className="mt-3" />
+          <div className="mt-5 flex gap-3">
+            {b.ciudad && <Boton type="button" variante="suave" className="flex-1" onClick={() => guardarCiudad('')}>Todo el país</Boton>}
+            <Boton type="submit" className="flex-1" disabled={!ciudad.trim()}>Guardar</Boton>
+          </div>
         </form>
       </Hoja>
 
