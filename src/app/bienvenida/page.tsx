@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowRight, Check, Eye, Lightbulb, MapPin, MessageCircle, QrCode, SlidersHorizontal, X } from 'lucide-react'
+import { ArrowRight, Check, ChevronsRight, Eye, Lightbulb, MapPin, MessageCircle, QrCode, SlidersHorizontal, X } from 'lucide-react'
 import { catalogoListo, useBorrador } from '@/lib/borrador'
 import { useCuenta } from '@/lib/cuenta'
-import { CIUDADES, CIUDADES_RAPIDAS } from '@/lib/ciudades'
+import { ciudadExacta } from '@/lib/ciudades'
+import { SugerenciasCiudad } from '@/components/app/SugerenciasCiudad'
 import { cn } from '@/lib/formato'
 import { KSimbolo, Logo } from '@/components/marca/Logo'
 import { Boton } from '@/components/ui/Boton'
@@ -46,17 +47,27 @@ export default function Bienvenida() {
 
   const waValido = (v: string) => { const d = v.replace(/\D/g, ''); return !d || (d.length >= 7 && d.length <= 15) }
   const seguir = () => {
-    actualizar({ negocio: nombre.trim(), whatsapp: whatsapp.replace(/\D/g, ''), ciudad: ciudad.trim(), paso: 0 })
+    const wa = whatsapp.replace(/\D/g, '')
+    actualizar({ negocio: nombre.trim(), whatsapp: waValido(wa) ? wa : '', ciudad: ciudad.trim(), paso: 0 })
     router.push('/empezar')
   }
+  const elegirCiudad = (c: string) => { setCiudad(ciudadExacta(c) ?? c.trim()); setFase(3) }
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-5">
       <header className="sticky top-0 z-30 -mx-5 flex items-center justify-between bg-fondo/80 px-5 pb-3 pt-[calc(1rem+env(safe-area-inset-top,0px))] backdrop-blur-xl">
         <Logo className="text-[26px]" />
-        {(otro || catalogoListo(b)) && (
-          <Link href="/inicio" aria-label="Ir a mi panel" className="grid h-10 w-10 place-items-center rounded-full text-suave transition-colors hover:bg-white"><X size={18} /></Link>
-        )}
+        <div className="flex items-center gap-1">
+          {fase < 3 && (
+            <button type="button" onClick={seguir} title="Ir directo a armar el catálogo; esto lo puedes completar después en Perfil"
+              className="inline-flex h-10 items-center gap-1 rounded-full px-3.5 text-sm font-bold text-suave transition-colors hover:bg-white hover:text-tinta">
+              Saltar <ChevronsRight size={16} />
+            </button>
+          )}
+          {(otro || catalogoListo(b)) && (
+            <Link href="/inicio" aria-label="Ir a mi panel" className="grid h-10 w-10 place-items-center rounded-full text-suave transition-colors hover:bg-white"><X size={18} /></Link>
+          )}
+        </div>
       </header>
 
       <main className="flex-1 pb-16 pt-4">
@@ -98,21 +109,15 @@ export default function Bienvenida() {
               <Kotiza retraso={0.2}>¿En qué ciudad atiendes? Así te sugiero precios con lo que cobran negocios como el tuyo allí.</Kotiza>
               {fase === 2 ? (
                 <>
-                  <Respuesta retraso={0.5} onSubmit={() => ciudad.trim() && setFase(3)}>
+                  <Respuesta retraso={0.5} onSubmit={() => ciudad.trim() && elegirCiudad(ciudad)}>
                     <MapPin size={18} className="shrink-0 text-chispa" />
-                    <input autoFocus value={ciudad} onChange={(e) => setCiudad(e.target.value)} maxLength={60} placeholder="Ej.: Medellín" list="ciudades-kotiza"
+                    <input autoFocus value={ciudad} onChange={(e) => setCiudad(e.target.value)} maxLength={60} placeholder="Escribe tu ciudad" autoComplete="off"
                       aria-label="Ciudad del negocio" className="min-w-0 flex-1 bg-transparent text-[15px] font-semibold outline-none placeholder:text-suave/70" />
-                    <datalist id="ciudades-kotiza">{CIUDADES.map((c) => <option key={c} value={c} />)}</datalist>
                     <Enviar activo={!!ciudad.trim()} />
                   </Respuesta>
-                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.7 }} className="ml-11 flex flex-wrap gap-2">
-                    {CIUDADES_RAPIDAS.map((c) => (
-                      <button key={c} type="button" onClick={() => { setCiudad(c); setFase(3) }}
-                        className="rounded-full border border-linea bg-white px-3.5 py-1.5 text-sm font-bold text-tinta/80 transition-colors hover:border-cian hover:text-tinta">
-                        {c}
-                      </button>
-                    ))}
-                    <button type="button" onClick={() => { setCiudad(''); setFase(3) }} className="px-2 text-sm font-bold text-suave hover:text-tinta">
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.7 }} className="ml-11 grid gap-2">
+                    <SugerenciasCiudad texto={ciudad} alElegir={elegirCiudad} />
+                    <button type="button" onClick={() => { setCiudad(''); setFase(3) }} className="justify-self-end text-sm font-bold text-suave hover:text-tinta">
                       Atiendo en todo el país
                     </button>
                   </motion.div>

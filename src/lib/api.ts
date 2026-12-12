@@ -65,10 +65,19 @@ export interface Comunidad {
   alcance: 'ciudad' | 'pais'
 }
 
+const SIN_SERVIDOR = 'No pudimos conectar con Kotiza. Revisa tu internet e intenta de nuevo en un momento.'
+const espera = (ms: number) => new Promise((ok) => setTimeout(ok, ms))
+
+/** Lectura pública del catálogo. Si el servidor no responde, reintenta un par de veces antes de rendirse. */
 async function pedir<T>(ruta: string, señal?: AbortSignal): Promise<T> {
-  const r = await fetch(`${API_URL}${ruta}`, { signal: señal })
-  if (!r.ok) throw new Error(`No pudimos cargar ${ruta} (${r.status})`)
-  return r.json() as Promise<T>
+  for (let intento = 0; ; intento++) {
+    let r: Response | null = null
+    try { r = await fetch(`${API_URL}${ruta}`, { signal: señal }) } catch (e) { if (señal?.aborted) throw e }
+    if (r?.ok) return r.json() as Promise<T>
+    const caido = !r || r.status >= 500
+    if (caido && intento < 2 && !señal?.aborted) { await espera(800 * (intento + 1)); continue }
+    throw new Error(caido ? SIN_SERVIDOR : 'No encontramos esta información.')
+  }
 }
 
 export const api = {
@@ -93,11 +102,11 @@ async function conToken<T>(ruta: string, token: string | null, init: RequestInit
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.headers ?? {}) },
     })
   } catch {
-    throw new ErrorApi('Sin conexión. Revisa tu internet.', 0)
+    throw new ErrorApi(SIN_SERVIDOR, 0)
   }
   if (r.status === 204) return null as T
   const datos = await r.json().catch(() => null)
-  if (!r.ok) throw new ErrorApi(datos?.error ?? `Algo falló (${r.status})`, r.status, datos?.code)
+  if (!r.ok) throw new ErrorApi(datos?.error ?? (r.status >= 500 ? SIN_SERVIDOR : 'Algo falló. Intenta de nuevo.'), r.status, datos?.code)
   return datos as T
 }
 

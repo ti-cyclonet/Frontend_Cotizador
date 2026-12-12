@@ -1,7 +1,10 @@
 'use client'
 import { motion } from 'framer-motion'
 import Link from 'next/link'
-import { Eye, LayoutDashboard, PencilLine } from 'lucide-react'
+import { Check, Copy, Download, Eye, LayoutDashboard, MessageCircle, PencilLine, Share2, Sparkles } from 'lucide-react'
+import { useCompartir } from '@/lib/compartir'
+import { TarjetaQr } from '@/components/app/TarjetaQr'
+import { useAviso } from '@/components/app/Aviso'
 import { api } from '@/lib/api'
 import { useCarga } from '@/lib/useCarga'
 import { dineroCorto, precioUnidad } from '@/lib/formato'
@@ -22,6 +25,8 @@ export function PasoListo({ sector, especialidades, unidades, alRevisar }: {
     (s) => Promise.all([api.sector(sector, s), api.unidades(sector, especialidades, s)]),
     `${sector}|${claveEspecialidades(especialidades)}`,
   )
+  const c = useCompartir()
+  const avisar = useAviso()
   const elegidas = (datos?.[1] ?? []).filter((u) => unidades[u.codigo] !== undefined)
   const servicios = elegidas.filter((u) => u.tipo !== 'RECARGO')
   const ajustes = elegidas.length - servicios.length
@@ -47,7 +52,34 @@ export function PasoListo({ sector, especialidades, unidades, alRevisar }: {
         {ajustes > 0 && <> y <b className="text-tinta">{ajustes} {ajustes === 1 ? 'ajuste' : 'ajustes'}</b></>} con precio. Con esto Kotiza arma las cotizaciones.
       </motion.p>
 
-      <motion.ul variants={cascada.contenedor} initial="initial" animate="animate" className="mt-8 grid gap-2.5 text-left sm:grid-cols-2">
+      {/* Compartir: el QR y el enlace, listos desde ya */}
+      <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.8, type: 'spring', stiffness: 160, damping: 20 }}
+        className="mx-auto mt-8 max-w-md text-left" aria-labelledby="compartir-titulo">
+        <h2 id="compartir-titulo" className="text-center text-lg font-extrabold">Compártelo con tus clientes</h2>
+        <p className="mt-1 text-center text-sm text-suave">Quien abra tu enlace o escanee tu QR cotiza solo y te llega la cotización.</p>
+        {c.error?.code === 'LIMITE_NEGOCIOS' ? (
+          <div className="mt-4 rounded-xl2 border border-white bg-white p-5 text-center shadow-tarjeta">
+            <Sparkles size={22} className="mx-auto text-chispa" />
+            <p className="mt-2 font-extrabold">Llegaste al tope de cotizadores de tu plan</p>
+            <p className="mt-1 text-sm text-suave">Sube de plan para publicar este cotizador.</p>
+            <Link href="/planes" className={claseBoton('primario', 'mt-4 h-11 w-full')}>Ver planes</Link>
+          </div>
+        ) : (
+          <>
+            <TarjetaQr c={c} className="mt-4" />
+            <div className="mt-3 grid grid-cols-2 gap-2.5">
+              <Boton onClick={c.porWhatsapp} disabled={!c.enlace} className="col-span-2 h-12 bg-[#128C7E] text-sm hover:bg-[#0f7a6e]"><MessageCircle size={18} /> Enviar por WhatsApp</Boton>
+              <Boton variante="suave" onClick={async () => { if (!(await c.copiar())) avisar('No pudimos copiar; mantén presionado el enlace') }} disabled={!c.enlace} className="h-11 text-sm">
+                {c.copiado ? <><Check size={16} /> Copiado</> : <><Copy size={16} /> Copiar enlace</>}
+              </Boton>
+              <Boton variante="suave" onClick={async () => { if (!(await c.descargar())) avisar('No pudimos crear la imagen') }} disabled={!c.qr} className="h-11 text-sm"><Download size={16} /> Descargar QR</Boton>
+              <Boton variante="fantasma" onClick={c.compartir} disabled={!c.enlace} className="col-span-2 h-11 text-sm"><Share2 size={16} /> Más formas de compartir</Boton>
+            </div>
+          </>
+        )}
+      </motion.section>
+
+      <motion.ul variants={cascada.contenedor} initial="initial" animate="animate" className="mt-10 grid gap-2.5 text-left sm:grid-cols-2">
         {porCategoria.map((c) => (
           <motion.li key={c.slug} variants={cascada.hijo} className="flex items-center gap-3 rounded-xl2 border border-white bg-white p-4 shadow-tarjeta">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-cian-50 text-cian-700"><Icono nombre={c.icono} size={19} /></span>
@@ -68,8 +100,8 @@ export function PasoListo({ sector, especialidades, unidades, alRevisar }: {
           <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-white/60">Así lo verá tu cliente</p>
           <ul className="mt-3 grid gap-2">
             {servicios.slice(0, 3).map((u) => (
-              <li key={u.codigo} className="flex items-center justify-between gap-3 rounded-xl bg-white/10 px-3.5 py-2.5 text-sm">
-                <span className="truncate font-semibold">{u.nombre}</span>
+              <li key={u.codigo} className="flex min-w-0 items-center justify-between gap-3 rounded-xl bg-white/10 px-3.5 py-2.5 text-sm">
+                <span className="min-w-0 truncate font-semibold">{u.nombre}</span>
                 <span className="numeros shrink-0 font-extrabold">{precioUnidad(unidades[u.codigo], 'FIJO')}</span>
               </li>
             ))}
