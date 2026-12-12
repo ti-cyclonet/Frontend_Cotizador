@@ -1,7 +1,8 @@
 'use client'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useSesion } from './sesion'
-import { cuentaApi, ErrorApi, type NegocioApi } from './api'
+export type { Presentacion } from './api'
+import { cuentaApi, ErrorApi, type NegocioApi, type Presentacion } from './api'
 
 /**
  * Los negocios (cotizadores) de la cuenta. Una cuenta puede tener varios
@@ -25,6 +26,8 @@ export interface Borrador {
   marca: Marca
   /** WhatsApp al que llegan las cotizaciones ('' si no lo ha puesto) */
   whatsapp: string
+  /** Portada que ve el cliente antes de cotizar */
+  presentacion: Presentacion
   /** Ciudad donde atiende ('' si no la ha puesto): con ella Kotiza sugiere los precios de su zona */
   ciudad: string
   actualizado: number
@@ -52,8 +55,12 @@ interface Almacen { activo: string; orden: string[]; negocios: Record<string, Ne
 
 export const marcaVacia = (): Marca => ({ logo: null, principal: '#132D46', acento: '#08B4D6' })
 
+export const presentacionVacia = (): Presentacion => ({
+  activa: false, titulo: '', texto: '', portada: null, destacados: [], direccion: '', horario: '', boton: '',
+})
+
 export const borradorVacio = (): Borrador => ({
-  paso: 0, negocio: '', sector: null, especialidades: [], unidades: {}, precargadoPara: null, marca: marcaVacia(), whatsapp: '', ciudad: '', actualizado: Date.now(),
+  paso: 0, negocio: '', sector: null, especialidades: [], unidades: {}, precargadoPara: null, marca: marcaVacia(), presentacion: presentacionVacia(), whatsapp: '', ciudad: '', actualizado: Date.now(),
 })
 
 const nuevoId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -81,7 +88,7 @@ const pendiente = (n: NegocioLocal) => catalogoListo(n) && n.sincronizado !== n.
 const enBlanco = (n: NegocioLocal) => !n.sector && !n.negocio && !n.slug
 
 function normalizar(n: Partial<NegocioLocal>): NegocioLocal {
-  return { ...negocioVacio(), ...n, marca: { ...marcaVacia(), ...(n.marca ?? {}) }, whatsapp: n.whatsapp ?? '', ciudad: n.ciudad ?? '' } as NegocioLocal
+  return { ...negocioVacio(), ...n, marca: { ...marcaVacia(), ...(n.marca ?? {}) }, presentacion: { ...presentacionVacia(), ...(n.presentacion ?? {}) }, whatsapp: n.whatsapp ?? '', ciudad: n.ciudad ?? '' } as NegocioLocal
 }
 
 function unico(): Almacen {
@@ -109,14 +116,25 @@ const desdeServidor = (s: NegocioApi, local?: NegocioLocal): NegocioLocal => {
   return normalizar({
     ...(local ?? {}),
     id: s.id, slug: s.slug, negocio: s.nombre, sector: s.sector, especialidades: s.especialidades, unidades: s.unidades,
-    marca: s.marca, whatsapp: s.whatsapp ?? '', ciudad: s.ciudad ?? '', paso: 3, actualizado, sincronizado: actualizado, error: null,
+    marca: s.marca, presentacion: { ...presentacionVacia(), ...(s.presentacion ?? {}) }, whatsapp: s.whatsapp ?? '', ciudad: s.ciudad ?? '', paso: 3, actualizado, sincronizado: actualizado, error: null,
     precargadoPara: local?.precargadoPara ?? [...s.especialidades].sort().join(','),
   })
 }
 
+/** Lo que se guarda: textos recortados; sin nada escrito y apagada no hace falta guardarla. */
+const limpiarPresentacion = (p: Presentacion): Presentacion | null => {
+  const l: Presentacion = {
+    activa: p.activa, titulo: p.titulo.trim().slice(0, 80), texto: p.texto.trim().slice(0, 500), portada: p.portada,
+    destacados: p.destacados.map((d) => d.trim().slice(0, 60)).filter(Boolean).slice(0, 4),
+    direccion: p.direccion.trim().slice(0, 120), horario: p.horario.trim().slice(0, 120), boton: p.boton.trim().slice(0, 30),
+  }
+  const vacia = !l.titulo && !l.texto && !l.portada && !l.destacados.length && !l.direccion && !l.horario && !l.boton
+  return !l.activa && vacia ? null : l
+}
+
 const aServidor = (n: NegocioLocal) => ({
   nombre: n.negocio.trim().slice(0, 60), sector: n.sector!, especialidades: n.especialidades, unidades: n.unidades,
-  marca: n.marca, whatsapp: n.whatsapp.trim() || null, ciudad: n.ciudad.trim().slice(0, 60) || null,
+  marca: n.marca, presentacion: limpiarPresentacion(n.presentacion), whatsapp: n.whatsapp.trim() || null, ciudad: n.ciudad.trim().slice(0, 60) || null,
 })
 
 type Cambio = Partial<Borrador> | ((b: Borrador) => Partial<Borrador>)
