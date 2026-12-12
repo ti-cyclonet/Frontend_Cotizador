@@ -3,6 +3,10 @@
 @tailwind utilities;
 
 @layer base {
+  /* Nada se sale de lado: en el celular, algo más ancho que la pantalla (aunque
+     sea un instante, como las pantallas que entran deslizando) agranda la página
+     y las hojas de abajo quedan cortadas a la derecha. clip no rompe sticky. */
+  html, body { overflow-x: clip; }
   html { -webkit-tap-highlight-color: transparent; }
   body {
     @apply bg-fondo text-tinta antialiased;

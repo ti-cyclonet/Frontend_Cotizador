@@ -65,7 +65,13 @@ const nuevoId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto
 
 const negocioVacio = (): NegocioLocal => ({ ...borradorVacio(), id: nuevoId(), slug: null, sincronizado: null, error: null, compartido: false })
 
+/**
+ * Versión anterior: un solo borrador por dispositivo, sin dueño. Ya no se le
+ * pasa a nadie (se iba a la primera cuenta que entraba, aunque fuera de otra
+ * persona): se borra al cargar.
+ */
 const CLAVE_V1 = 'kotiza-borrador-v1'
+if (typeof window !== 'undefined') { try { localStorage.removeItem(CLAVE_V1) } catch { /* sin almacenamiento */ } }
 const claveCuenta = (cuentaId: string) => `kotiza-negocios-v2:${cuentaId}`
 
 /** El negocio ya armó su catálogo (terminó el asistente). */
@@ -92,12 +98,7 @@ function leer(cuentaId: string): Almacen {
       const orden = (a.orden ?? []).filter((id) => negocios[id])
       if (orden.length) return { activo: negocios[a.activo] ? a.activo : orden[0], orden, negocios }
     }
-    // Versión anterior: un solo borrador por dispositivo; pasa a la primera cuenta que entra
-    const v1 = localStorage.getItem(CLAVE_V1)
-    if (!v1) return unico()
-    const n = normalizar({ ...JSON.parse(v1), id: nuevoId() })
-    localStorage.removeItem(CLAVE_V1)
-    return { activo: n.id, orden: [n.id], negocios: { [n.id]: n } }
+    return unico()
   } catch {
     return unico()
   }
