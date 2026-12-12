@@ -138,11 +138,24 @@ export interface Factura {
 }
 
 export interface MarcaApi { logo: string | null; principal: string; acento: string }
+/** Portada que ve el cliente antes de cotizar. */
+export interface Presentacion {
+  activa: boolean
+  titulo: string
+  texto: string
+  /** Foto de portada (data URL reducido) */
+  portada: string | null
+  destacados: string[]
+  direccion: string
+  horario: string
+  boton: string
+}
+
 export interface NegocioApi {
   id: string; slug: string; nombre: string; sector: string; ciudad: string | null; especialidades: string[]
-  unidades: Record<string, number>; marca: MarcaApi; whatsapp: string | null; creado: string; actualizado: string
+  unidades: Record<string, number>; marca: MarcaApi; whatsapp: string | null; presentacion: Presentacion | null; creado: string; actualizado: string
 }
-export type DatosNegocioApi = Pick<NegocioApi, 'nombre' | 'sector' | 'ciudad' | 'especialidades' | 'unidades' | 'marca' | 'whatsapp'>
+export type DatosNegocioApi = Pick<NegocioApi, 'nombre' | 'sector' | 'ciudad' | 'especialidades' | 'unidades' | 'marca' | 'whatsapp' | 'presentacion'>
 
 export type EstadoCotizacion = 'nueva' | 'en-chat' | 'cerrada' | 'descartada'
 export interface LineaCotizacion { nombre: string; cantidad: number; precio: number }
@@ -178,6 +191,8 @@ export interface CotizadorPublico {
   nombre: string
   marca: MarcaApi
   whatsapp: string | null
+  /** Portada antes de cotizar (null: el cliente entra directo a elegir) */
+  presentacion?: Presentacion | null
   sector: string
   categorias: Categoria[]
   unidades: UnidadPublica[]

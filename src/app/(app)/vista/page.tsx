@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
-import { ExternalLink, Eye, LayoutGrid, Palette, RotateCcw } from 'lucide-react'
+import { ExternalLink, Eye, LayoutGrid, Palette, RotateCcw, Sparkles } from 'lucide-react'
 import { api, type CotizadorPublico } from '@/lib/api'
 import { catalogoListo, useBorrador } from '@/lib/borrador'
 import { useCuenta } from '@/lib/cuenta'
@@ -26,7 +26,7 @@ export default function Vista() {
     if (!datos) return null
     const [sector, todas] = datos
     return {
-      slug: b.slug, nombre: b.negocio, marca: b.marca, whatsapp: b.whatsapp || null, sector: b.sector!,
+      slug: b.slug, nombre: b.negocio, marca: b.marca, whatsapp: b.whatsapp || null, sector: b.sector!, presentacion: b.presentacion,
       categorias: sector.categorias,
       unidades: todas.filter((u) => u.codigo in b.unidades).map((u) => ({
         codigo: u.codigo, nombre: u.nombre, resumen: u.resumen, unidad: u.unidad, tipo: u.tipo, modo: u.modo, categoria: u.categoria, precio: b.unidades[u.codigo],
@@ -81,6 +81,7 @@ export default function Vista() {
             <Link href="/catalogo" className={claseBoton('suave', 'h-12 text-sm')}><LayoutGrid size={17} /> Precios</Link>
             <Link href="/marca" className={claseBoton('suave', 'h-12 text-sm')}><Palette size={17} /> Colores</Link>
           </div>
+          <Link href="/presentacion" className={claseBoton('suave', 'h-12 text-sm')}><Sparkles size={17} /> {b.presentacion.activa ? 'Editar la presentación' : 'Agregar una presentación'}</Link>
           <button type="button" onClick={() => setVez((v) => v + 1)} className={claseBoton('fantasma', 'h-11 text-sm')}><RotateCcw size={16} /> Empezar la prueba otra vez</button>
           {b.slug && (
             <a href={`/c/${b.slug}`} target="_blank" rel="noopener noreferrer" className={claseBoton('fantasma', 'h-11 text-sm text-cian-700')}>
