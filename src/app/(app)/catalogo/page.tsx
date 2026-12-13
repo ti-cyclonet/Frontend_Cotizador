@@ -16,7 +16,7 @@ export default function Catalogo() {
   const { datos: sector } = useCarga(b.sector ? (s) => api.sector(b.sector!, s) : null, `sector-${b.sector}`)
   if (!listo) return null
 
-  if (!b.sector) {
+  if (!b.sector || !b.especialidades.length) {
     return (
       <>
         <Cabecera titulo="Tu catálogo" />
@@ -34,7 +34,7 @@ export default function Catalogo() {
 
   return (
     <>
-      <Cabecera titulo="Tu catálogo" texto="Tus unidades constructivas: las piezas con precio que arman cada cotización." />
+      <Cabecera titulo="Tu catálogo" texto="Elige qué servicios ofreces: toca para sumar o quitar. Los precios los ajustas en Precios." />
 
       {/* Especialidades: tocar para sumar o quitar */}
       <div className="sin-barra -mx-5 mb-5 flex gap-2 overflow-x-auto px-5 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">

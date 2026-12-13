@@ -3,31 +3,22 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowRight, Check, ChevronsRight, Eye, Lightbulb, MapPin, MessageCircle, QrCode, SlidersHorizontal, X } from 'lucide-react'
-import { catalogoListo, useBorrador } from '@/lib/borrador'
+import { ArrowRight, ChevronsRight, LayoutDashboard, MapPin, MessageCircle, X } from 'lucide-react'
+import { api } from '@/lib/api'
+import { bienvenidaHecha, catalogoListo, useBorrador } from '@/lib/borrador'
 import { useCuenta } from '@/lib/cuenta'
+import { useCarga } from '@/lib/useCarga'
 import { ciudadExacta } from '@/lib/ciudades'
-import { SugerenciasCiudad } from '@/components/app/SugerenciasCiudad'
 import { cn } from '@/lib/formato'
 import { KSimbolo, Logo } from '@/components/marca/Logo'
 import { Boton } from '@/components/ui/Boton'
-
-const PASOS = [
-  { icono: SlidersHorizontal, titulo: 'Arma tu catálogo', texto: 'Eliges tus servicios y les pones precio. Kotiza te sugiere lo que cobran negocios como el tuyo en tu ciudad.' },
-  { icono: Eye, titulo: 'Míralo como cliente', texto: 'Pruebas tu cotizador con tu logo y tus colores antes de compartirlo.' },
-  { icono: QrCode, titulo: 'Comparte tu QR', texto: 'Tu cliente lo escanea, cotiza solo y te escribe por WhatsApp.' },
-]
-
-const CONSEJOS = [
-  'Empieza con tus servicios más pedidos; puedes sumar más después.',
-  'Pon precios reales: el cliente ve un rango aproximado y tú confirmas el final.',
-  'Si no sabes cuánto cobrar, usa el precio que te sugiere Kotiza: aprende de todos los negocios que lo usan.',
-  'Los recargos (domicilio, urgencia) se vuelven preguntas de sí o no para tu cliente.',
-]
+import { Icono } from '@/components/ui/Icono'
+import { SugerenciasCiudad } from '@/components/app/SugerenciasCiudad'
 
 /**
- * Bienvenida dentro de la app: Kotiza conversa con el negocio, le pide lo
- * básico y le cuenta cómo va a funcionar antes de armar el catálogo.
+ * Bienvenida dentro de la app: cuatro preguntas cortas (nombre, a qué se
+ * dedica, ciudad y WhatsApp) y de una al panel. Servicios, precios, logo y
+ * QR se terminan desde el panel, en "Tu cotizador".
  */
 export default function Bienvenida() {
   const { borrador: b, listo, actualizar, negocios } = useBorrador()
@@ -35,21 +26,31 @@ export default function Bienvenida() {
   const router = useRouter()
   const [fase, setFase] = useState(0)
   const [nombre, setNombre] = useState('')
-  const [whatsapp, setWhatsapp] = useState('')
+  const [sector, setSector] = useState<string | null>(null)
   const [ciudad, setCiudad] = useState('')
+  const [whatsapp, setWhatsapp] = useState('')
   const fin = useRef<HTMLDivElement>(null)
-  const otro = negocios.some((n) => n.id !== b.id && catalogoListo(n))
+  const otro = negocios.some((n) => n.id !== b.id && bienvenidaHecha(n))
+  const { datos: sectores, error: errorSectores, reintentar } = useCarga((s) => api.sectores(s), 'sectores')
 
-  useEffect(() => { if (listo) { setNombre(b.negocio); setWhatsapp(b.whatsapp); setCiudad(b.ciudad) } }, [listo, b.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (listo) { setNombre(b.negocio); setSector(b.sector); setCiudad(b.ciudad); setWhatsapp(b.whatsapp) }
+  }, [listo, b.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const t = setTimeout(() => fin.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 350); return () => clearTimeout(t) }, [fase])
 
   if (!listo) return null
 
   const waValido = (v: string) => { const d = v.replace(/\D/g, ''); return !d || (d.length >= 7 && d.length <= 15) }
-  const seguir = () => {
+  const nombreSector = sectores?.find((s) => s.slug === sector)?.nombre
+
+  /** Guarda lo respondido y lleva al panel (también al "Saltar"). */
+  const alPanel = () => {
     const wa = whatsapp.replace(/\D/g, '')
-    actualizar({ negocio: nombre.trim(), whatsapp: waValido(wa) ? wa : '', ciudad: ciudad.trim(), paso: 0 })
-    router.push('/empezar')
+    actualizar((p) => ({
+      negocio: nombre.trim(), ciudad: ciudad.trim(), whatsapp: waValido(wa) ? wa : '', bienvenida: true,
+      ...(sector && sector !== p.sector ? { sector, especialidades: [], unidades: {}, precargadoPara: null, paso: 1 } : {}),
+    }))
+    router.push('/inicio')
   }
   const elegirCiudad = (c: string) => { setCiudad(ciudadExacta(c) ?? c.trim()); setFase(3) }
 
@@ -58,8 +59,8 @@ export default function Bienvenida() {
       <header className="sticky top-0 z-30 -mx-5 flex items-center justify-between bg-fondo/80 px-5 pb-3 pt-[calc(1rem+env(safe-area-inset-top,0px))] backdrop-blur-xl">
         <Logo className="text-[26px]" />
         <div className="flex items-center gap-1">
-          {fase < 3 && (
-            <button type="button" onClick={seguir} title="Ir directo a armar el catálogo; esto lo puedes completar después en Perfil"
+          {fase < 4 && (
+            <button type="button" onClick={alPanel} title="Ir al panel; esto lo completas después"
               className="inline-flex h-10 items-center gap-1 rounded-full px-3.5 text-sm font-bold text-suave transition-colors hover:bg-white hover:text-tinta">
               Saltar <ChevronsRight size={16} />
             </button>
@@ -72,12 +73,11 @@ export default function Bienvenida() {
 
       <main className="flex-1 pb-16 pt-4">
         <div className="grid gap-3">
-          <Kotiza retraso={0.1}>{otro ? 'Vamos con tu nuevo cotizador.' : 'Hola, soy Kotiza.'}</Kotiza>
-          {!otro && <Kotiza retraso={0.5}>Te ayudo a armar el cotizador de tu negocio en unos minutos. Tus clientes cotizan solos y tú cierras por WhatsApp.</Kotiza>}
-          <Kotiza retraso={otro ? 0.5 : 0.9}>¿Cómo se llama tu negocio?</Kotiza>
+          <Kotiza retraso={0.1}>{otro ? 'Vamos con tu nuevo cotizador.' : 'Hola, soy Kotiza. Te hago 4 preguntas rápidas y te llevo a tu panel.'}</Kotiza>
+          <Kotiza retraso={0.5}>¿Cómo se llama tu negocio?</Kotiza>
 
           {fase === 0 ? (
-            <Respuesta retraso={otro ? 0.8 : 1.2} onSubmit={() => nombre.trim() && setFase(1)}>
+            <Respuesta retraso={0.8} onSubmit={() => nombre.trim() && setFase(1)}>
               <input autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={60} placeholder="Ej.: Frío Total o Consultorio Dra. Ruiz"
                 aria-label="Nombre del negocio" className="min-w-0 flex-1 bg-transparent text-[15px] font-semibold outline-none placeholder:text-suave/70" />
               <Enviar activo={!!nombre.trim()} />
@@ -86,21 +86,33 @@ export default function Bienvenida() {
 
           {fase >= 1 && (
             <>
-              <Kotiza retraso={0.2}>¡Qué bien, {nombre.trim()}! ¿A qué WhatsApp quieres que te lleguen las cotizaciones?</Kotiza>
+              <Kotiza retraso={0.2}>¡Qué bien, {nombre.trim()}! ¿A qué se dedica?</Kotiza>
               {fase === 1 ? (
-                <>
-                  <Respuesta retraso={0.5} onSubmit={() => waValido(whatsapp) && setFase(2)}>
-                    <MessageCircle size={18} className="shrink-0 text-[#25D366]" />
-                    <input autoFocus value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} inputMode="tel" maxLength={20} placeholder="300 123 4567"
-                      aria-label="WhatsApp del negocio" className="min-w-0 flex-1 bg-transparent text-[15px] font-semibold outline-none placeholder:text-suave/70" />
-                    <Enviar activo={!!whatsapp.trim() && waValido(whatsapp)} />
-                  </Respuesta>
-                  <motion.button type="button" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.7 }}
-                    onClick={() => { setWhatsapp(''); setFase(2) }} className="justify-self-end text-sm font-bold text-suave hover:text-tinta">
-                    Lo pongo después
-                  </motion.button>
-                </>
-              ) : <Usuario alTocar={() => setFase(1)}>{whatsapp.trim() || 'Lo pongo después'}</Usuario>}
+                <motion.ul initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }} className="ml-11 grid gap-2 sm:grid-cols-2">
+                  {(sectores ?? []).filter((s) => s.activo).map((s) => (
+                    <li key={s.slug}>
+                      <button type="button" onClick={() => { setSector(s.slug); setFase(2) }}
+                        className={cn('flex w-full items-center gap-3 rounded-2xl border bg-white p-3 text-left shadow-tarjeta transition-colors hover:border-cian',
+                          sector === s.slug ? 'border-cian' : 'border-white')}>
+                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-cian-50 text-cian-700"><Icono nombre={s.icono} size={19} /></span>
+                        <span className="min-w-0">
+                          <span className="block text-sm font-extrabold">{s.nombre}</span>
+                          <span className="line-clamp-2 block text-xs text-suave">{s.descripcion}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                  {!sectores && !errorSectores && [0, 1].map((i) => <li key={i} className="h-[66px] animate-pulse rounded-2xl bg-white/70" />)}
+                  {errorSectores && (
+                    <li className="rounded-2xl bg-white p-3 text-sm text-suave shadow-tarjeta sm:col-span-2">
+                      {errorSectores} <button type="button" onClick={reintentar} className="font-bold text-cian-700">Reintentar</button>
+                    </li>
+                  )}
+                  <li className="sm:col-span-2">
+                    <button type="button" onClick={() => setFase(2)} className="w-full text-right text-sm font-bold text-suave hover:text-tinta">Lo elijo después</button>
+                  </li>
+                </motion.ul>
+              ) : <Usuario alTocar={() => setFase(1)}>{nombreSector ?? 'Lo elijo después'}</Usuario>}
             </>
           )}
 
@@ -128,30 +140,32 @@ export default function Bienvenida() {
 
           {fase >= 3 && (
             <>
-              <Kotiza retraso={0.2}>Listo. Así va a funcionar:</Kotiza>
-              <motion.ol initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }} className="ml-11 grid gap-2">
-                {PASOS.map((p, i) => (
-                  <li key={p.titulo} className="flex gap-3 rounded-2xl border border-white bg-white p-3.5 shadow-tarjeta">
-                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-cian-50 text-cian-700"><p.icono size={17} /></span>
-                    <span>
-                      <span className="block text-sm font-extrabold">{i + 1}. {p.titulo}</span>
-                      <span className="block text-[13px] text-suave">{p.texto}</span>
-                    </span>
-                  </li>
-                ))}
-              </motion.ol>
-              <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.8 }}
-                className="ml-11 rounded-2xl bg-white/70 p-4">
-                <p className="flex items-center gap-2 text-sm font-extrabold"><Lightbulb size={16} className="text-chispa" /> Consejos</p>
-                <ul className="mt-2 grid gap-1.5 text-[13px] text-tinta/80">
-                  {CONSEJOS.map((c) => <li key={c} className="flex gap-2"><Check size={14} className="mt-0.5 shrink-0 text-cian-700" strokeWidth={3} /> {c}</li>)}
-                </ul>
-              </motion.div>
+              <Kotiza retraso={0.2}>Última: ¿a qué WhatsApp quieres que te lleguen las cotizaciones?</Kotiza>
+              {fase === 3 ? (
+                <>
+                  <Respuesta retraso={0.5} onSubmit={() => waValido(whatsapp) && setFase(4)}>
+                    <MessageCircle size={18} className="shrink-0 text-[#25D366]" />
+                    <input autoFocus value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} inputMode="tel" maxLength={20} placeholder="300 123 4567"
+                      aria-label="WhatsApp del negocio" className="min-w-0 flex-1 bg-transparent text-[15px] font-semibold outline-none placeholder:text-suave/70" />
+                    <Enviar activo={!!whatsapp.trim() && waValido(whatsapp)} />
+                  </Respuesta>
+                  <motion.button type="button" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.7 }}
+                    onClick={() => { setWhatsapp(''); setFase(4) }} className="justify-self-end text-sm font-bold text-suave hover:text-tinta">
+                    Lo pongo después
+                  </motion.button>
+                </>
+              ) : <Usuario alTocar={() => setFase(3)}>{whatsapp.trim() || 'Lo pongo después'}</Usuario>}
+            </>
+          )}
+
+          {fase >= 4 && (
+            <>
+              <Kotiza retraso={0.2}>¡Listo! En tu panel terminas tu cotizador: eliges tus servicios y precios, subes tu logo y compartes tu QR. Ahí ves cuánto te falta.</Kotiza>
               {cuenta?.prueba.activa && !otro && (
-                <Kotiza retraso={1}>Tienes {cuenta.prueba.diasRestantes} días gratis del plan {cuenta.plan.nombre}, sin tarjeta.</Kotiza>
+                <Kotiza retraso={0.6}>Tienes {cuenta.prueba.diasRestantes} días gratis del plan {cuenta.plan.nombre}, sin tarjeta.</Kotiza>
               )}
-              <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.2 }} className="ml-11 mt-2">
-                <Boton brillo onClick={seguir} className="w-full sm:w-auto">Elegir mi sector <ArrowRight size={18} /></Boton>
+              <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9 }} className="ml-11 mt-2">
+                <Boton brillo onClick={alPanel} className="w-full sm:w-auto"><LayoutDashboard size={18} /> Ir a mi panel <ArrowRight size={18} /></Boton>
               </motion.div>
             </>
           )}

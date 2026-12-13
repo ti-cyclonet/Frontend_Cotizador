@@ -31,7 +31,7 @@ export default function Inicio() {
 
   const hayCatalogo = catalogoListo(b)
   const pasos = [
-    { titulo: 'Catálogo con precios', hecho: hayCatalogo, icono: LayoutGrid, href: hayCatalogo ? '/catalogo' : '/empezar' },
+    { titulo: hayCatalogo ? 'Tus servicios y precios' : b.sector ? 'Elige tus servicios y precios' : 'Elige tu sector, servicios y precios', hecho: hayCatalogo, icono: LayoutGrid, href: hayCatalogo ? '/precios' : '/empezar' },
     { titulo: 'Tu marca: logo y colores', hecho: Boolean(b.marca.logo), icono: Palette, href: '/marca' },
     { titulo: 'Tu WhatsApp para recibirlas', hecho: Boolean(b.whatsapp), icono: MessageCircle, href: '/qr' },
     { titulo: 'Comparte tu QR', hecho: b.compartido, icono: QrCode, href: '/qr' },

@@ -16,7 +16,8 @@ export const claveEspecialidades = (e: string[]) => [...e].sort().join(',')
 const normal = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
 export function PasoUnidades({ sector, especialidades, unidades, precargadoPara, alCambiar, ciudad, modo = 'asistente' }: {
-  modo?: 'asistente' | 'gestion'
+  /** asistente: armar por primera vez · gestion: sumar o quitar servicios · precios: solo los del catálogo, para ajustar su precio */
+  modo?: 'asistente' | 'gestion' | 'precios'
   sector: string
   /** Con la ciudad, el precio sugerido es el que Kotiza aprendió de los negocios de esa ciudad */
   ciudad?: string
@@ -41,7 +42,7 @@ export function PasoUnidades({ sector, especialidades, unidades, precargadoPara,
 
   // La primera vez con estas especialidades, marcamos las sugeridas con su precio sugerido
   useEffect(() => {
-    if (!datos || precargadoPara === clave) return
+    if (!datos || precargadoPara === clave || modo === 'precios') return
     const disponibles = new Set(lista.map((u) => u.codigo))
     const next: Record<string, number> = {}
     for (const [c, v] of Object.entries(unidades)) if (disponibles.has(c)) next[c] = v
@@ -58,11 +59,12 @@ export function PasoUnidades({ sector, especialidades, unidades, precargadoPara,
         total: lista.filter((u) => u.categoria === c.slug).length,
         elegidas: lista.filter((u) => u.categoria === c.slug && unidades[u.codigo] !== undefined).length,
       }))
-      .filter((c) => c.total > 0)
-  }, [datos, lista, unidades])
+      .filter((c) => (modo === 'precios' ? c.elegidas : c.total) > 0)
+  }, [datos, lista, unidades, modo])
 
   const q = normal(busqueda.trim())
-  const coincide = (u: UnidadConstructiva) => !q || normal(u.nombre).includes(q) || normal(u.resumen).includes(q) || (u.cups ?? '').includes(q)
+  const coincide = (u: UnidadConstructiva) => (modo !== 'precios' || unidades[u.codigo] !== undefined)
+    && (!q || normal(u.nombre).includes(q) || normal(u.resumen).includes(q) || (u.cups ?? '').includes(q))
   const grupos = categorias
     .filter((c) => filtro === 'todas' || c.slug === filtro)
     .map((c) => ({ categoria: c, items: lista.filter((u) => u.categoria === c.slug && coincide(u)) }))
@@ -85,7 +87,7 @@ export function PasoUnidades({ sector, especialidades, unidades, precargadoPara,
         />
       )}
 
-      {modo === 'gestion' && (
+      {modo !== 'asistente' && (
         <label className="mb-4 flex h-12 items-center gap-3 rounded-2xl border border-white bg-white px-4 shadow-tarjeta focus-within:border-cian focus-within:ring-4 focus-within:ring-cian/15">
           <Search size={18} className="text-suave" />
           <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder={sector === 'salud' ? 'Buscar un servicio o código CUPS' : 'Buscar un servicio'}
@@ -138,7 +140,7 @@ export function PasoUnidades({ sector, especialidades, unidades, precargadoPara,
 
           <div className="grid grid-cols-1 gap-6">
             {grupos.length === 0 && (
-              <p className="rounded-xl2 bg-white/70 p-6 text-center text-sm text-suave">No encontramos «{busqueda}» en tus especialidades.</p>
+              <p className="rounded-xl2 bg-white/70 p-6 text-center text-sm text-suave">No encontramos «{busqueda}» {modo === 'precios' ? 'en tu catálogo' : 'en tus especialidades'}.</p>
             )}
             <AnimatePresence mode="popLayout" initial={false}>
               {grupos.map(({ categoria, items }) => (
@@ -157,7 +159,7 @@ export function PasoUnidades({ sector, especialidades, unidades, precargadoPara,
                       return (
                         <li key={u.codigo} className={cn(i > 0 && 'border-t border-linea/70')}>
                           <div className="flex items-center gap-3 px-3 py-3 sm:px-4">
-                            <motion.button
+                            {modo !== 'precios' && <motion.button
                               type="button" onClick={() => alternar(u)} whileTap={{ scale: 0.85 }}
                               aria-pressed={on} aria-label={on ? `Quitar ${u.nombre}` : `Agregar ${u.nombre}`}
                               className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 transition-colors duration-200',
@@ -166,9 +168,9 @@ export function PasoUnidades({ sector, especialidades, unidades, precargadoPara,
                               <AnimatePresence>
                                 {on && <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={{ type: 'spring', stiffness: 600, damping: 24 }}><Check size={15} strokeWidth={3} /></motion.span>}
                               </AnimatePresence>
-                            </motion.button>
+                            </motion.button>}
 
-                            <button type="button" onClick={() => alternar(u)} className="min-w-0 flex-1 text-left">
+                            <button type="button" onClick={() => (modo === 'precios' ? setEditando(u) : alternar(u))} className="min-w-0 flex-1 text-left">
                               <span className={cn('block text-[15px] font-bold leading-snug transition-colors', !on && 'text-tinta/55')}>
                                 {u.nombre}
                                 {u.tipo === 'COMPONENTE' && <span className="ml-1.5 rounded-md bg-fondo px-1.5 py-0.5 align-middle text-[10px] font-bold text-suave">componente</span>}
