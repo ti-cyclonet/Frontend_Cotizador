@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowLeft, ArrowRight, Check, CircleCheck, Clock, House, MapPin, Minus, Plus, Search, Send, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, CircleCheck, Clock, Download, Hand, House, Info, MapPin, Minus, Plus, Search, Send, ShieldCheck } from 'lucide-react'
 import type { CotizadorPublico, EnvioCotizacion } from '@/lib/api'
 import { armarModelo, calcular, enlaceWhatsapp, mensajeWhatsapp, MINIMO_DESCUENTO, numeroWhatsapp, paraEnviar, seleccionVacia, type Seleccion } from '@/lib/cotizar'
 import { textoSobre } from '@/lib/colores'
@@ -9,13 +9,18 @@ import { cn, dinero, dineroCorto } from '@/lib/formato'
 import { Icono } from '@/components/ui/Icono'
 import { Contador } from '@/components/ui/Contador'
 
-type Paso = 'portada' | 'servicios' | 'preguntas' | 'resultado' | 'contacto' | 'enviado'
+type Paso = 'portada' | 'servicios' | 'preguntas' | 'resultado' | 'contacto' | 'enviado' | 'cerrado'
+
+const hoy = () => new Intl.DateTimeFormat('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date())
+const celularValido = (v: string) => { const d = v.replace(/\D/g, ''); return d.length >= 7 && d.length <= 15 }
 
 /**
  * Lo que ve el cliente del negocio al escanear el QR: la portada del negocio
  * (si la encendió), elige servicios,
- * responde unas preguntas, ve su precio aproximado y lo manda por WhatsApp.
- * En modo "vista" el negocio lo prueba tal cual, sin enviar nada.
+ * responde unas preguntas y ve su precio aproximado sin dar ningún dato.
+ * Luego decide: enviar su solicitud (nombre, celular y autorización), guardar
+ * o compartir el precio como imagen, o salir. Mientras no envíe, no se guarda
+ * nada. En modo "vista" el negocio lo prueba tal cual, sin enviar nada.
  */
 export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
   datos: CotizadorPublico
@@ -32,6 +37,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
   const [acepta, setAcepta] = useState(false)
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [guardando, setGuardando] = useState(false)
   const raiz = useRef<HTMLDivElement>(null)
   const primera = useRef(true)
 
@@ -79,7 +85,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault()
-    if (cliente.nombre.trim().length < 2 || !acepta) return
+    if (cliente.nombre.trim().length < 2 || !celularValido(cliente.celular) || !acepta) return
     setError(null)
     if (modo === 'vista' || !alEnviar) { setPaso('enviado'); return }
     setEnviando(true)
@@ -91,6 +97,19 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
     } finally {
       setEnviando(false)
     }
+  }
+
+  /** Imagen con el precio para guardarla o compartirla. No se envía nada al negocio. */
+  async function guardarPrecio() {
+    setGuardando(true)
+    try {
+      const url = dibujarPrecio({ nombre, principal, acento, rango: r.rango, lineas: r.lineas.map((l) => `${l.cantidad > 1 ? `${l.cantidad} × ` : ''}${l.nombre}`), fecha: hoy() })
+      const archivo = new File([await (await fetch(url)).blob()], `precio-${nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.png`, { type: 'image/png' })
+      if (navigator.canShare?.({ files: [archivo] })) {
+        try { await navigator.share({ files: [archivo], title: `Mi cotización con ${nombre}` }); return } catch { /* canceló: se descarga */ }
+      }
+      const a = document.createElement('a'); a.href = url; a.download = archivo.name; a.click()
+    } finally { setGuardando(false) }
   }
 
   const botonPrincipal = 'flex h-13 min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-[15px] font-bold shadow-elevada transition-[transform,opacity] active:scale-[0.98] disabled:opacity-40'
@@ -131,7 +150,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
             </button>
           )}
         </div>
-        {paso !== 'enviado' && (
+        {paso !== 'enviado' && paso !== 'cerrado' && (
           <div className="relative mt-5 flex gap-1.5" aria-hidden>
             {(['servicios', ...(modelo.preguntas.length ? ['preguntas'] : []), 'resultado', 'contacto'] as Paso[]).map((p, i, todos) => (
               <span key={p} className="h-1.5 flex-1 overflow-hidden rounded-full" style={{ background: `${sobrePrincipal}33` }}>
@@ -263,7 +282,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
                   <p className="numeros mt-1 text-[1.9rem] font-extrabold leading-tight">
                     <Contador valor={r.rango[0]} formato={dinero} /> <span className="opacity-50">y</span> <Contador valor={r.rango[1]} formato={dinero} />
                   </p>
-                  <p className="mt-2 text-sm opacity-75">{nombre} te confirma el precio final por WhatsApp.</p>
+                  <p className="mt-2 text-sm opacity-75">Precio aproximado del {hoy()}. {nombre} confirma el precio final.</p>
                 </div>
                 <ul className="mt-4 divide-y divide-linea/70 rounded-2xl border border-linea bg-white">
                   {r.lineas.map((l) => (
@@ -279,16 +298,59 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
                     </li>
                   ))}
                 </ul>
+                <p className="mt-3 flex items-start gap-2 text-[12px] leading-snug text-suave">
+                  <Info size={14} className="mt-px shrink-0" /> Ver este precio no te compromete a nada y no le llega nada a {nombre} hasta que envíes tu solicitud.
+                </p>
+
+                <p className="mt-6 text-sm font-extrabold">¿Qué quieres hacer?</p>
+                <div className="mt-2 grid gap-2">
+                  <button type="button" onClick={() => setPaso('contacto')}
+                    className="flex items-center gap-3 rounded-2xl border border-transparent p-3.5 text-left shadow-tarjeta" style={{ background: `${acento}14`, boxShadow: `0 0 0 2px ${acento}` }}>
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl" style={{ background: acento, color: textoSobre(acento) }}><Send size={18} /></span>
+                    <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Enviar mi solicitud</span><span className="block text-[13px] text-suave">Dejas tu nombre y celular y {nombre} te contacta.</span></span>
+                  </button>
+                  <button type="button" onClick={guardarPrecio} disabled={guardando}
+                    className="flex items-center gap-3 rounded-2xl border border-linea bg-white p-3.5 text-left disabled:opacity-60">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-fondo text-tinta/70"><Download size={18} /></span>
+                    <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">{guardando ? 'Preparando…' : 'Guardar o compartir el precio'}</span><span className="block text-[13px] text-suave">Una imagen para ti. No le enviamos nada al negocio.</span></span>
+                  </button>
+                  <button type="button" onClick={() => setPaso('cerrado')}
+                    className="flex items-center gap-3 rounded-2xl border border-linea bg-white p-3.5 text-left">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-fondo text-tinta/70"><Hand size={18} /></span>
+                    <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Solo quería saber el precio</span><span className="block text-[13px] text-suave">Terminas aquí, sin dejar tus datos.</span></span>
+                  </button>
+                </div>
               </>
+            )}
+
+            {paso === 'cerrado' && (
+              <div className="pt-4 text-center">
+                <motion.span initial={{ scale: 0.4 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 16 }}
+                  className="mx-auto grid h-20 w-20 place-items-center rounded-full bg-white shadow-tarjeta" style={{ color: acento }}>
+                  <Hand size={36} />
+                </motion.span>
+                <h2 className="mt-5 text-2xl font-extrabold">¡Gracias por cotizar!</h2>
+                <p className="mx-auto mt-2 max-w-xs text-sm text-suave">
+                  No guardamos tus respuestas ni le enviamos nada a {nombre}. Si más adelante lo necesitas, vuelve a este enlace cuando quieras.
+                </p>
+                <button type="button" onClick={() => setPaso('resultado')}
+                  className={cn(botonPrincipal, 'mx-auto mt-6 max-w-sm')} style={{ background: principal, color: sobrePrincipal }}>
+                  Volver a ver mi precio
+                </button>
+                <button type="button" onClick={() => { setSel(seleccionVacia()); setPaso('servicios') }}
+                  className="mx-auto mt-4 block text-sm font-bold text-suave underline-offset-4 hover:underline">
+                  Hacer otra cotización
+                </button>
+              </div>
             )}
 
             {paso === 'contacto' && (
               <form id="contacto" onSubmit={enviar}>
                 <h2 className="text-xl font-extrabold">¿A quién le escribimos?</h2>
-                <p className="mt-1 text-sm text-suave">{nombre} recibe tu cotización y te responde por WhatsApp.</p>
+                <p className="mt-1 text-sm text-suave">{nombre} recibe tu solicitud y te contacta para confirmar el precio final.</p>
                 <div className="mt-5 grid gap-3">
                   <Campo etiqueta="Tu nombre" valor={cliente.nombre} alCambiar={(nombre) => setCliente((c) => ({ ...c, nombre }))} max={80} auto="name" requerido />
-                  <Campo etiqueta="Tu celular (opcional)" valor={cliente.celular} alCambiar={(celular) => setCliente((c) => ({ ...c, celular }))} max={20} auto="tel" tipo="tel" />
+                  <Campo etiqueta="Tu celular o WhatsApp" valor={cliente.celular} alCambiar={(celular) => setCliente((c) => ({ ...c, celular }))} max={20} auto="tel" tipo="tel" requerido />
                   <label className="block">
                     <span className="text-xs font-bold uppercase tracking-[0.12em] text-suave">Algo más que deba saber (opcional)</span>
                     <textarea value={cliente.nota} onChange={(e) => setCliente((c) => ({ ...c, nota: e.target.value }))} maxLength={500} rows={3}
@@ -300,6 +362,10 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
                   </label>
                   {error && <p role="alert" className="rounded-2xl bg-chispa-50 px-4 py-3 text-sm font-semibold text-chispa-600">{error}</p>}
                 </div>
+                <button type="button" onClick={() => { setCliente({ nombre: '', celular: '', nota: '' }); setAcepta(false); setPaso('cerrado') }}
+                  className="mx-auto mt-5 block text-sm font-bold text-suave underline-offset-4 hover:underline">
+                  Cancelar, no enviar nada
+                </button>
               </form>
             )}
 
@@ -335,7 +401,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
       </div>
 
       {/* Barra de acción */}
-      {paso !== 'enviado' && (
+      {paso !== 'enviado' && paso !== 'cerrado' && (
         <div className="sticky bottom-0 z-10 border-t border-white/70 bg-white/90 px-5 pb-[calc(0.85rem+env(safe-area-inset-bottom,0px))] pt-3 backdrop-blur-xl">
           <div className="flex items-center gap-3">
             {paso !== 'servicios' && (
@@ -348,14 +414,14 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
               </div>
             )}
             {paso === 'contacto' ? (
-              <button type="submit" form="contacto" disabled={cliente.nombre.trim().length < 2 || !acepta || enviando}
+              <button type="submit" form="contacto" disabled={cliente.nombre.trim().length < 2 || !celularValido(cliente.celular) || !acepta || enviando}
                 className={cn(botonPrincipal, 'flex-1')} style={{ background: principal, color: sobrePrincipal }}>
-                {enviando ? 'Enviando…' : modo === 'vista' ? 'Enviar (prueba)' : 'Enviar cotización'} <Send size={17} />
+                {enviando ? 'Enviando…' : modo === 'vista' ? 'Enviar (prueba)' : 'Enviar mi solicitud'} <Send size={17} />
               </button>
             ) : (
               <button type="button" onClick={siguiente} disabled={!r.cantidad}
                 className={cn(botonPrincipal, paso === 'servicios' ? 'w-auto min-w-[150px]' : 'flex-1')} style={{ background: principal, color: sobrePrincipal }}>
-                {paso === 'resultado' ? 'Lo quiero' : 'Continuar'} <ArrowRight size={18} />
+                {paso === 'resultado' ? <>Enviar mi solicitud <Send size={17} /></> : <>Continuar <ArrowRight size={18} /></>}
               </button>
             )}
           </div>
@@ -453,6 +519,34 @@ function Portada({ datos, p, alEmpezar }: { datos: CotizadorPublico; p: NonNulla
       </div>
     </>
   )
+}
+
+/** Imagen del precio (1080 de ancho, alto según los servicios) en los colores del negocio. */
+function dibujarPrecio({ nombre, principal, acento, rango, lineas, fecha }: {
+  nombre: string; principal: string; acento: string; rango: [number, number]; lineas: string[]; fecha: string
+}) {
+  const W = 1080, H = 650 + Math.min(lineas.length, 10) * 64 + 160
+  const c = document.createElement('canvas')
+  c.width = W; c.height = H
+  const x = c.getContext('2d')!
+  const fuente = getComputedStyle(document.body).fontFamily || 'sans-serif'
+  const sobre = textoSobre(principal)
+  x.fillStyle = '#F4F7FB'; x.fillRect(0, 0, W, H)
+  x.fillStyle = principal; x.fillRect(0, 0, W, 560)
+  x.globalAlpha = 0.3; x.fillStyle = acento; x.beginPath(); x.arc(W - 90, 60, 280, 0, Math.PI * 2); x.fill(); x.globalAlpha = 1
+  x.fillStyle = sobre; x.textAlign = 'left'
+  x.font = `700 40px ${fuente}`; x.globalAlpha = 0.8; x.fillText('Mi cotización con', 80, 130); x.globalAlpha = 1
+  x.font = `800 ${nombre.length > 22 ? 56 : 68}px ${fuente}`; x.fillText(nombre, 80, 210, W - 160)
+  x.font = `700 34px ${fuente}`; x.globalAlpha = 0.7; x.fillText('PRECIO APROXIMADO', 80, 330); x.globalAlpha = 1
+  x.font = `800 76px ${fuente}`; x.fillText(`${dinero(rango[0])} – ${dinero(rango[1])}`, 80, 420, W - 160)
+  x.font = `600 32px ${fuente}`; x.globalAlpha = 0.75; x.fillText(`Del ${fecha}. El negocio confirma el precio final.`, 80, 490, W - 160); x.globalAlpha = 1
+  x.fillStyle = '#132D46'; x.font = `700 38px ${fuente}`
+  let y = 650
+  for (const l of lineas.slice(0, 9)) { x.fillText(`• ${l}`, 80, y, W - 160); y += 64 }
+  if (lineas.length > 9) { x.fillStyle = '#5B6B80'; x.fillText(`y ${lineas.length - 9} más`, 80, y) }
+  x.fillStyle = '#5B6B80'; x.font = `600 28px ${fuente}`; x.textAlign = 'center'
+  x.fillText('Hecho con Kotiza · cyclonet.com.co/kotiza', W / 2, H - 60)
+  return c.toDataURL('image/png')
 }
 
 function Campo({ etiqueta, valor, alCambiar, max, auto, tipo = 'text', requerido }: {
