@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, Check, CircleCheck, Clock, Download, Hand, House, Info, MapPin, Minus, Plus, Search, Send, ShieldCheck } from 'lucide-react'
 import type { CotizadorPublico, EnvioCotizacion } from '@/lib/api'
 import { armarModelo, calcular, enlaceWhatsapp, mensajeWhatsapp, MINIMO_DESCUENTO, numeroWhatsapp, paraEnviar, seleccionVacia, type Seleccion } from '@/lib/cotizar'
@@ -40,6 +40,8 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
   const [guardando, setGuardando] = useState(false)
   const raiz = useRef<HTMLDivElement>(null)
   const primera = useRef(true)
+  /** Quien pidió menos movimiento en su celular ve todo quieto */
+  const quieto = useReducedMotion() ?? false
 
   // Cada paso empieza arriba (dentro del marco del celular en la vista, o en la página)
   useEffect(() => {
@@ -127,8 +129,12 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
     <div ref={raiz} className="flex min-h-full flex-1 flex-col bg-fondo text-tinta">
       {/* Encabezado con la marca del negocio */}
       <header className="relative overflow-hidden px-5 pb-6 pt-6" style={{ background: `linear-gradient(140deg, ${principal}, ${principal}e6)`, color: sobrePrincipal }}>
-        <div aria-hidden className="absolute -right-12 -top-14 h-44 w-44 rounded-full opacity-30 blur-2xl" style={{ background: acento }} />
+        <motion.div aria-hidden className="absolute -right-12 -top-14 h-44 w-44 rounded-full opacity-30 blur-2xl" style={{ background: acento }}
+          animate={quieto ? undefined : { x: [0, -22, 8, 0], y: [0, 16, -6, 0], scale: [1, 1.15, 0.95, 1] }} transition={{ duration: 12, repeat: Infinity, ease: 'easeInOut' }} />
+        <motion.div aria-hidden className="absolute -bottom-20 left-2 h-36 w-36 rounded-full opacity-20 blur-2xl" style={{ background: acento }}
+          animate={quieto ? undefined : { x: [0, 26, -10, 0], y: [0, -12, 8, 0] }} transition={{ duration: 15, repeat: Infinity, ease: 'easeInOut' }} />
         <div className="relative flex items-center gap-3">
+          <motion.div initial={quieto ? false : { scale: 0.5, rotate: -10, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 320, damping: 15 }}>
           {datos.marca.logo ? (
             <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-2xl bg-white shadow-tarjeta">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -139,6 +145,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
               {nombre.trim().split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase()}
             </span>
           )}
+          </motion.div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-lg font-extrabold leading-tight">{nombre}</p>
             <p className="text-sm opacity-75">Cotiza en un minuto, sin compromiso</p>
@@ -201,16 +208,27 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
                         </h3>
                       )}
                       <div className="grid gap-2">
-                        {g.opciones.map((o) => {
+                        {g.opciones.map((o, i) => {
                           const n = sel.items[o.id] ?? 0
                           return (
-                            <div key={o.id} className={cn('rounded-2xl border bg-white p-3.5 transition-colors', n ? 'border-transparent' : 'border-linea')}
-                              style={n ? { boxShadow: `0 0 0 2px ${acento}`, background: `${acento}0f` } : undefined}>
+                            <motion.div key={o.id} className={cn('rounded-2xl border bg-white p-3.5 transition-[background-color,border-color,box-shadow] duration-300', n ? 'border-transparent' : 'border-linea')}
+                              style={n ? { boxShadow: `0 0 0 2px ${acento}, 0 10px 24px -14px ${acento}`, background: `${acento}0f` } : undefined}
+                              initial={quieto ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}
+                              transition={{ delay: Math.min(i, 8) * 0.045, type: 'spring', stiffness: 340, damping: 28 }}
+                              whileTap={quieto ? undefined : { scale: 0.985 }}>
                               <button type="button" onClick={() => cambiar(o.id, n ? -n : 1)} className="flex w-full items-start gap-3 text-left" aria-pressed={n > 0}>
-                                <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 transition-colors"
-                                  style={n ? { background: acento, borderColor: acento, color: textoSobre(acento) } : { borderColor: '#D6DFEA' }}>
-                                  {n > 0 && <Check size={14} strokeWidth={3} />}
-                                </span>
+                                <motion.span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 transition-colors"
+                                  style={n ? { background: acento, borderColor: acento, color: textoSobre(acento) } : { borderColor: '#D6DFEA' }}
+                                  animate={quieto ? undefined : { scale: n ? [1, 1.3, 1] : 1 }} transition={{ duration: 0.35 }}>
+                                  <AnimatePresence>
+                                    {n > 0 && (
+                                      <motion.span key="ok" className="grid" initial={{ scale: 0, rotate: -60 }} animate={{ scale: 1, rotate: 0 }} exit={{ scale: 0 }}
+                                        transition={{ type: 'spring', stiffness: 520, damping: 17 }}>
+                                        <Check size={14} strokeWidth={3} />
+                                      </motion.span>
+                                    )}
+                                  </AnimatePresence>
+                                </motion.span>
                                 <span className="min-w-0 flex-1">
                                   <span className="block text-[15px] font-bold leading-snug">{o.nombre}</span>
                                   <span className="mt-0.5 block text-[13px] leading-snug text-suave">{o.resumen}</span>
@@ -220,15 +238,24 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
                                   <span className="block text-[11px] text-suave">{o.unidad}</span>
                                 </span>
                               </button>
-                              {n > 0 && (
-                                <div className="mt-3 flex items-center justify-end gap-2 border-t border-linea/70 pt-3">
-                                  <span className="mr-auto text-xs font-semibold text-suave">Cantidad</span>
-                                  <button type="button" onClick={() => cambiar(o.id, -1)} aria-label="Menos" className="grid h-8 w-8 place-items-center rounded-full border border-linea bg-white"><Minus size={15} /></button>
-                                  <span className="numeros w-7 text-center text-[15px] font-extrabold">{n}</span>
-                                  <button type="button" onClick={() => cambiar(o.id, 1)} aria-label="Más" className="grid h-8 w-8 place-items-center rounded-full border border-linea bg-white"><Plus size={15} /></button>
-                                </div>
-                              )}
-                            </div>
+                              <AnimatePresence initial={false}>
+                                {n > 0 && (
+                                  <motion.div className="overflow-hidden" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+                                    transition={{ type: 'spring', stiffness: 380, damping: 32 }}>
+                                    <div className="mt-3 flex items-center justify-end gap-2 border-t border-linea/70 pt-3">
+                                      <span className="mr-auto text-xs font-semibold text-suave">Cantidad</span>
+                                      <motion.button type="button" whileTap={{ scale: 0.85 }} onClick={() => cambiar(o.id, -1)} aria-label="Menos" className="grid h-8 w-8 place-items-center rounded-full border border-linea bg-white"><Minus size={15} /></motion.button>
+                                      <span className="numeros relative grid h-7 w-7 place-items-center overflow-hidden text-[15px] font-extrabold">
+                                        <AnimatePresence mode="popLayout" initial={false}>
+                                          <motion.span key={n} initial={{ y: -14, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 14, opacity: 0 }} transition={{ duration: 0.18 }}>{n}</motion.span>
+                                        </AnimatePresence>
+                                      </span>
+                                      <motion.button type="button" whileTap={{ scale: 0.85 }} onClick={() => cambiar(o.id, 1)} aria-label="Más" className="grid h-8 w-8 place-items-center rounded-full border border-linea bg-white"><Plus size={15} /></motion.button>
+                                    </div>
+                                  </motion.div>
+                                )}
+                              </AnimatePresence>
+                            </motion.div>
                           )
                         })}
                       </div>
@@ -249,25 +276,30 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
                 <h2 className="text-xl font-extrabold">Unas preguntas más</h2>
                 <p className="mt-1 text-sm text-suave">Así el precio queda más cerca del real.</p>
                 <div className="mt-5 grid gap-2.5">
-                  {modelo.preguntas.map((p) => {
+                  {modelo.preguntas.map((p, i) => {
                     const si = sel.si.includes(p.id)
                     return (
-                      <div key={p.id} className="rounded-2xl border border-linea bg-white p-4">
+                      <motion.div key={p.id} className="rounded-2xl border border-linea bg-white p-4"
+                        initial={quieto ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.07, type: 'spring', stiffness: 320, damping: 26 }}>
                         <p className="text-[15px] font-bold leading-snug">{p.nombre}</p>
                         <p className="mt-0.5 text-[13px] text-suave">{p.resumen} · {p.modo === 'PORCENTAJE' ? `+${p.valor}%` : `+${dinero(p.valor)}`}</p>
                         <div className="mt-3 grid grid-cols-2 gap-2">
                           {[true, false].map((v) => {
                             const on = si === v
                             return (
-                              <button key={String(v)} type="button" onClick={() => { if (si !== v) alternar(p.id) }} aria-pressed={on}
-                                className={cn('h-10 rounded-xl border text-sm font-bold transition-colors', on ? 'border-transparent' : 'border-linea bg-white text-tinta/70')}
-                                style={on ? { background: v ? acento : '#132D46', color: textoSobre(v ? acento : '#132D46') } : undefined}>
-                                {v ? 'Sí' : 'No'}
-                              </button>
+                              <motion.button key={String(v)} type="button" onClick={() => { if (si !== v) alternar(p.id) }} aria-pressed={on} whileTap={{ scale: 0.95 }}
+                                className={cn('relative h-10 overflow-hidden rounded-xl border text-sm font-bold transition-colors', on ? 'border-transparent' : 'border-linea bg-white text-tinta/70')}
+                                style={on ? { color: textoSobre(v ? acento : '#132D46') } : undefined}>
+                                {on && (
+                                  <motion.span layoutId={quieto ? undefined : `respuesta-${p.id}`} className="absolute inset-0 rounded-xl" style={{ background: v ? acento : '#132D46' }}
+                                    transition={{ type: 'spring', stiffness: 420, damping: 32 }} />
+                                )}
+                                <span className="relative">{v ? 'Sí' : 'No'}</span>
+                              </motion.button>
                             )
                           })}
                         </div>
-                      </div>
+                      </motion.div>
                     )
                   })}
                 </div>
@@ -277,19 +309,23 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
             {paso === 'resultado' && (
               <>
                 <h2 className="text-xl font-extrabold">Tu precio aproximado</h2>
-                <div className="mt-4 rounded-3xl p-5 shadow-elevada" style={{ background: principal, color: sobrePrincipal }}>
-                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] opacity-70">Entre</p>
-                  <p className="numeros mt-1 text-[1.9rem] font-extrabold leading-tight">
+                <motion.div className="relative mt-4 overflow-hidden rounded-3xl p-5 shadow-elevada" style={{ background: `linear-gradient(135deg, ${principal}, ${principal}ee 60%, ${acento}55)`, color: sobrePrincipal }}
+                  initial={quieto ? false : { opacity: 0, y: 18, scale: 0.94 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 19 }}>
+                  {!quieto && <Brillo />}
+                  {!quieto && <Chispas color={acento} />}
+                  <p className="relative text-[11px] font-bold uppercase tracking-[0.16em] opacity-70">Entre</p>
+                  <p className="numeros relative mt-1 text-[1.9rem] font-extrabold leading-tight">
                     <Contador valor={r.rango[0]} formato={dinero} /> <span className="opacity-50">y</span> <Contador valor={r.rango[1]} formato={dinero} />
                   </p>
-                  <p className="mt-2 text-sm opacity-75">Precio aproximado del {hoy()}. {nombre} confirma el precio final.</p>
-                </div>
-                <ul className="mt-4 divide-y divide-linea/70 rounded-2xl border border-linea bg-white">
-                  {r.lineas.map((l) => (
-                    <li key={l.nombre} className="flex items-start gap-3 px-4 py-3 text-sm">
+                  <p className="relative mt-2 text-sm opacity-75">Precio aproximado del {hoy()}. {nombre} confirma el precio final.</p>
+                </motion.div>
+                <ul className="mt-4 divide-y divide-linea/70 overflow-hidden rounded-2xl border border-linea bg-white">
+                  {r.lineas.map((l, i) => (
+                    <motion.li key={l.nombre} className="flex items-start gap-3 px-4 py-3 text-sm"
+                      initial={quieto ? false : { opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.2 + Math.min(i, 8) * 0.06 }}>
                       <span className="min-w-0 flex-1 font-semibold">{l.cantidad > 1 && <span className="text-suave">{l.cantidad} × </span>}{l.nombre}</span>
                       <span className="numeros shrink-0 font-bold">{dinero(l.total)}</span>
-                    </li>
+                    </motion.li>
                   ))}
                   {r.ajustes.map((a) => (
                     <li key={a.nombre} className="flex items-start gap-3 px-4 py-3 text-sm text-tinta/80">
@@ -303,23 +339,28 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
                 </p>
 
                 <p className="mt-6 text-sm font-extrabold">¿Qué quieres hacer?</p>
-                <div className="mt-2 grid gap-2">
-                  <button type="button" onClick={() => setPaso('contacto')}
-                    className="flex items-center gap-3 rounded-2xl border border-transparent p-3.5 text-left shadow-tarjeta" style={{ background: `${acento}14`, boxShadow: `0 0 0 2px ${acento}` }}>
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl" style={{ background: acento, color: textoSobre(acento) }}><Send size={18} /></span>
+                <motion.div className="mt-2 grid gap-2" initial={quieto ? false : 'oculto'} animate="visible"
+                  variants={{ visible: { transition: { staggerChildren: 0.08, delayChildren: 0.4 } } }}>
+                  <motion.button type="button" onClick={() => setPaso('contacto')} variants={APARECER} whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}
+                    className="relative flex items-center gap-3 overflow-hidden rounded-2xl border border-transparent p-3.5 text-left shadow-tarjeta" style={{ background: `${acento}14`, boxShadow: `0 0 0 2px ${acento}` }}>
+                    <motion.span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl" style={{ background: acento, color: textoSobre(acento) }}
+                      animate={quieto ? undefined : { rotate: [0, -12, 8, 0], x: [0, 2, 0] }} transition={{ duration: 0.9, delay: 1.2, repeat: Infinity, repeatDelay: 3 }}>
+                      <Send size={18} />
+                    </motion.span>
                     <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Enviar mi solicitud</span><span className="block text-[13px] text-suave">Dejas tu nombre y celular y {nombre} te contacta.</span></span>
-                  </button>
-                  <button type="button" onClick={guardarPrecio} disabled={guardando}
+                    <ArrowRight size={17} className="shrink-0 opacity-50" />
+                  </motion.button>
+                  <motion.button type="button" onClick={guardarPrecio} disabled={guardando} variants={APARECER} whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}
                     className="flex items-center gap-3 rounded-2xl border border-linea bg-white p-3.5 text-left disabled:opacity-60">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-fondo text-tinta/70"><Download size={18} /></span>
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-fondo text-tinta/70"><Download size={18} className={guardando ? 'animate-bounce' : undefined} /></span>
                     <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">{guardando ? 'Preparando…' : 'Guardar o compartir el precio'}</span><span className="block text-[13px] text-suave">Una imagen para ti. No le enviamos nada al negocio.</span></span>
-                  </button>
-                  <button type="button" onClick={() => setPaso('cerrado')}
+                  </motion.button>
+                  <motion.button type="button" onClick={() => setPaso('cerrado')} variants={APARECER} whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}
                     className="flex items-center gap-3 rounded-2xl border border-linea bg-white p-3.5 text-left">
                     <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-fondo text-tinta/70"><Hand size={18} /></span>
                     <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Solo quería saber el precio</span><span className="block text-[13px] text-suave">Terminas aquí, sin dejar tus datos.</span></span>
-                  </button>
-                </div>
+                  </motion.button>
+                </motion.div>
               </>
             )}
 
@@ -327,7 +368,10 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
               <div className="pt-4 text-center">
                 <motion.span initial={{ scale: 0.4 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 16 }}
                   className="mx-auto grid h-20 w-20 place-items-center rounded-full bg-white shadow-tarjeta" style={{ color: acento }}>
-                  <Hand size={36} />
+                  <motion.span className="grid" style={{ originX: 0.7, originY: 0.9 }}
+                    animate={quieto ? undefined : { rotate: [0, 20, -10, 20, -6, 0] }} transition={{ delay: 0.35, duration: 1.3, ease: 'easeInOut' }}>
+                    <Hand size={36} />
+                  </motion.span>
                 </motion.span>
                 <h2 className="mt-5 text-2xl font-extrabold">¡Gracias por cotizar!</h2>
                 <p className="mx-auto mt-2 max-w-xs text-sm text-suave">
@@ -370,11 +414,18 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
             )}
 
             {paso === 'enviado' && (
-              <div className="pt-4 text-center">
-                <motion.span initial={{ scale: 0.4, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 14 }}
-                  className="mx-auto grid h-20 w-20 place-items-center rounded-full" style={{ background: acento, color: textoSobre(acento) }}>
-                  <CircleCheck size={40} />
-                </motion.span>
+              <div className="relative pt-4 text-center">
+                {!quieto && <Confeti colores={[acento, principal, '#FFC857', '#FF6B6B']} />}
+                <span className="relative mx-auto grid h-20 w-20 place-items-center">
+                  {!quieto && (
+                    <motion.span aria-hidden className="absolute inset-0 rounded-full" style={{ background: acento }}
+                      initial={{ scale: 0.8, opacity: 0.5 }} animate={{ scale: 1.9, opacity: 0 }} transition={{ duration: 1.1, delay: 0.15, repeat: 2, repeatDelay: 0.4 }} />
+                  )}
+                  <motion.span initial={{ scale: 0.4, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 14 }}
+                    className="relative grid h-20 w-20 place-items-center rounded-full" style={{ background: acento, color: textoSobre(acento) }}>
+                    <CircleCheck size={40} />
+                  </motion.span>
+                </span>
                 <h2 className="mt-5 text-2xl font-extrabold">{modo === 'vista' ? 'Así termina tu cliente' : '¡Listo!'}</h2>
                 <p className="mx-auto mt-2 max-w-xs text-sm text-suave">
                   {modo === 'vista'
@@ -410,7 +461,10 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
             {paso === 'servicios' && (
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold text-suave">{r.cantidad ? `${r.cantidad} ${r.cantidad === 1 ? 'servicio' : 'servicios'}` : 'Nada elegido aún'}</p>
-                <p className="numeros text-lg font-extrabold">{r.total ? <>≈ <Contador valor={r.total} formato={dinero} /></> : '—'}</p>
+                <motion.p key={r.cantidad} className="numeros origin-left text-lg font-extrabold"
+                  initial={quieto || !r.cantidad ? false : { scale: 1.18, color: acento }} animate={{ scale: 1, color: '#132D46' }} transition={{ type: 'spring', stiffness: 400, damping: 18 }}>
+                  {r.total ? <>≈ <Contador valor={r.total} formato={dinero} /></> : '—'}
+                </motion.p>
               </div>
             )}
             {paso === 'contacto' ? (
@@ -419,10 +473,13 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
                 {enviando ? 'Enviando…' : modo === 'vista' ? 'Enviar (prueba)' : 'Enviar mi solicitud'} <Send size={17} />
               </button>
             ) : (
-              <button type="button" onClick={siguiente} disabled={!r.cantidad}
+              <motion.button type="button" onClick={siguiente} disabled={!r.cantidad} whileTap={{ scale: 0.97 }}
+                animate={quieto || !r.cantidad ? undefined : { scale: [1, 1.04, 1] }} transition={{ duration: 0.4 }}
                 className={cn(botonPrincipal, paso === 'servicios' ? 'w-auto min-w-[150px]' : 'flex-1')} style={{ background: principal, color: sobrePrincipal }}>
-                {paso === 'resultado' ? <>Enviar mi solicitud <Send size={17} /></> : <>Continuar <ArrowRight size={18} /></>}
-              </button>
+                {paso === 'resultado' ? <>Enviar mi solicitud <Send size={17} /></> : (
+                  <>Continuar <motion.span className="grid" animate={quieto || !r.cantidad ? undefined : { x: [0, 4, 0] }} transition={{ duration: 1.1, repeat: Infinity, repeatDelay: 0.8 }}><ArrowRight size={18} /></motion.span></>
+                )}
+              </motion.button>
             )}
           </div>
         </div>
@@ -430,6 +487,58 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
 
       {datos.marcaKotiza && <HechoConKotiza />}
     </div>
+  )
+}
+
+/** Aparición de las opciones del resultado, una tras otra. */
+const APARECER = { oculto: { opacity: 0, y: 14 }, visible: { opacity: 1, y: 0, transition: { type: 'spring' as const, stiffness: 320, damping: 26 } } }
+
+/** Destello que cruza la tarjeta del precio cada tanto. */
+const Brillo = () => (
+  <motion.span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-1/3 -skew-x-12"
+    style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.22), transparent)' }}
+    initial={{ x: '-120%' }} animate={{ x: '420%' }} transition={{ duration: 1.5, delay: 0.7, repeat: Infinity, repeatDelay: 3.8, ease: 'easeInOut' }} />
+)
+
+/** Chispas que salen del precio cuando aparece. */
+function Chispas({ color }: { color: string }) {
+  const [piezas] = useState(() => Array.from({ length: 16 }, (_, i) => {
+    const a = (i / 16) * Math.PI * 2
+    const d = 60 + (i % 3) * 28
+    return { x: Math.cos(a) * d * 1.7, y: Math.sin(a) * d, s: 4 + (i % 3) * 2 }
+  }))
+  return (
+    <span aria-hidden className="pointer-events-none absolute left-1/2 top-1/2">
+      {piezas.map((p, i) => (
+        <motion.span key={i} className="absolute rounded-full" style={{ width: p.s, height: p.s, marginLeft: -p.s / 2, marginTop: -p.s / 2, background: i % 2 ? color : '#ffffff' }}
+          initial={{ x: 0, y: 0, opacity: 0.9, scale: 0.3 }} animate={{ x: p.x, y: p.y, opacity: 0, scale: 1 }} transition={{ duration: 1, delay: 0.3, ease: [0.22, 1, 0.36, 1] }} />
+      ))}
+    </span>
+  )
+}
+
+/** Confeti con los colores del negocio cuando la solicitud llega. */
+function Confeti({ colores }: { colores: string[] }) {
+  const [piezas] = useState(() => Array.from({ length: 40 }, (_, i) => ({
+    x: (Math.random() - 0.5) * 340,
+    alto: 90 + Math.random() * 110,
+    caida: 260 + Math.random() * 240,
+    giro: (Math.random() - 0.5) * 900,
+    espera: Math.random() * 0.2,
+    w: 6 + Math.random() * 5,
+    h: 9 + Math.random() * 8,
+    redondo: i % 4 === 0,
+    color: colores[i % colores.length],
+  })))
+  return (
+    <span aria-hidden className="pointer-events-none absolute left-1/2 top-14 z-10">
+      {piezas.map((p, i) => (
+        <motion.span key={i} className="absolute" style={{ width: p.w, height: p.redondo ? p.w : p.h, borderRadius: p.redondo ? 999 : 2, background: p.color }}
+          initial={{ x: 0, y: 0, rotate: 0, opacity: 1 }}
+          animate={{ x: [0, p.x * 0.7, p.x], y: [0, -p.alto, p.caida], rotate: p.giro, opacity: [1, 1, 0] }}
+          transition={{ duration: 1.9, delay: 0.15 + p.espera, ease: [0.2, 0.7, 0.4, 1], times: [0, 0.35, 1] }} />
+      ))}
+    </span>
   )
 }
 
