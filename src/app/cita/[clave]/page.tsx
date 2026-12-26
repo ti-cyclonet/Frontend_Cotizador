@@ -95,7 +95,7 @@ export default function PaginaCita() {
             <span className="grid h-16 w-16 place-items-center rounded-[1.4rem]" style={{ background: `${acento}1f`, color: principal }}><Icono size={30} /></span>
             <h1 className="mt-4 text-2xl font-extrabold leading-tight">{TITULO[c.estado]}</h1>
             <p className="mt-1 text-sm text-suave">
-              {c.estado === 'pendiente' ? `${nombre} tiene que confirmarla. Vuelve a este enlace para ver si ya respondió.`
+              {c.estado === 'pendiente' ? `${nombre} tiene que confirmarla. ${c.avisaCorreo ? 'Te avisamos al correo cuando responda.' : 'Vuelve a este enlace para ver si ya respondió.'}`
                 : c.estado === 'vencida' ? `${nombre} no alcanzó a responder. Puedes pedir otra hora.`
                   : c.estado === 'cancelada' ? (c.canceloCliente ? 'La cancelaste tú.' : `La canceló ${nombre}.`)
                     : c.estado === 'confirmada' ? 'Te esperamos.' : ''}

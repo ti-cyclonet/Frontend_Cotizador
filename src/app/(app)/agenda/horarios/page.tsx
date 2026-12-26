@@ -24,7 +24,7 @@ const plazos = (l: number[], f: (n: number) => string, actual: number) => [...ne
 /** Cuándo atiende el negocio y con qué reglas le piden cita. */
 export default function PaginaHorarios() {
   const { borrador: b, listo } = useBorrador()
-  const { token } = useSesion()
+  const { token, correo } = useSesion()
   const { agenda, error, recargar } = useAgenda()
   const avisar = useAviso()
   const router = useRouter()
@@ -75,10 +75,15 @@ export default function PaginaHorarios() {
             </p>
             {bloqueado && <Link href="/planes" className="mt-2 inline-flex items-center gap-1.5 text-sm font-bold text-cian-700"><Sparkles size={14} /> Ver planes</Link>}
           </div>
-          <button type="button" role="switch" aria-checked={c.activa} aria-label="Recibir citas" disabled={bloqueado} onClick={() => poner({ activa: !c.activa })}
-            className={cn('relative h-8 w-14 shrink-0 rounded-full transition-colors disabled:opacity-40', c.activa ? 'bg-cian' : 'bg-linea')}>
-            <motion.span layout transition={{ type: 'spring', stiffness: 500, damping: 34 }} className={cn('absolute top-1 h-6 w-6 rounded-full bg-white shadow-tarjeta', c.activa ? 'right-1' : 'left-1')} />
-          </button>
+          <Interruptor etiqueta="Recibir citas" activo={c.activa} bloqueado={bloqueado} alCambiar={() => poner({ activa: !c.activa })} />
+        </section>
+
+        <section className="flex items-center gap-4 rounded-xl3 border border-white bg-white p-5 shadow-tarjeta">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-base font-extrabold">Avisarme por correo</h2>
+            <p className="mt-0.5 break-words text-[13px] leading-snug text-suave">Cuando te pidan, cambien o cancelen una cita, y si una está por vencerse. Llegan a {correo}.</p>
+          </div>
+          <Interruptor etiqueta="Avisarme por correo" activo={c.avisos} alCambiar={() => poner({ avisos: !c.avisos })} />
         </section>
 
         <section className="rounded-xl3 border border-white bg-white p-5 shadow-tarjeta">
@@ -151,6 +156,15 @@ export default function PaginaHorarios() {
         </button>
       </div>
     </>
+  )
+}
+
+function Interruptor({ etiqueta, activo, bloqueado, alCambiar }: { etiqueta: string; activo: boolean; bloqueado?: boolean; alCambiar: () => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={activo} aria-label={etiqueta} disabled={bloqueado} onClick={alCambiar}
+      className={cn('relative h-8 w-14 shrink-0 rounded-full transition-colors disabled:opacity-40', activo ? 'bg-cian' : 'bg-linea')}>
+      <motion.span layout transition={{ type: 'spring', stiffness: 500, damping: 34 }} className={cn('absolute top-1 h-6 w-6 rounded-full bg-white shadow-tarjeta', activo ? 'right-1' : 'left-1')} />
+    </button>
   )
 }
 
