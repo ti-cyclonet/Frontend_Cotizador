@@ -173,7 +173,7 @@ export interface Cotizacion {
 export type EstadoCita = 'pendiente' | 'confirmada' | 'cancelada' | 'atendida' | 'no-asistio' | 'vencida'
 export interface Cita {
   id: string; clave: string; cotizacionId: string | null; inicio: string; fin: string
-  cliente: { nombre: string; celular: string | null }; servicios: string; nota: string | null
+  cliente: { nombre: string; celular: string | null; correo: string | null }; servicios: string; nota: string | null
   estado: EstadoCita; vence: string | null; canceloCliente: boolean; creado: string
 }
 export interface ConfigAgenda {
@@ -182,6 +182,8 @@ export interface ConfigAgenda {
   dias: Record<string, { desde: string; hasta: string }[]>
   cupos: number; paso: number; anticipacion: number; diasAdelante: number; duracionBase: number
   duraciones: Record<string, number>
+  /** Correos al negocio cuando le piden, cambian o cancelan una cita */
+  avisos: boolean
 }
 export interface AgendaNegocio {
   /** El plan trae agenda */
@@ -193,7 +195,7 @@ export type AccionCita = { accion: 'confirmar' | 'cancelar' | 'atendida' | 'no-a
 export interface Horarios { duracion: number; dias: { fecha: string; horas: string[] }[] }
 export interface CitaPublica {
   inicio: string; fin: string; estado: EstadoCita; canceloCliente: boolean; vence: string | null
-  cliente: string; servicios: string; sePuedeMover: boolean; sePuedeCancelar: boolean
+  cliente: string; servicios: string; avisaCorreo: boolean; sePuedeMover: boolean; sePuedeCancelar: boolean
   negocio: { nombre: string; slug: string; whatsapp: string | null; marca: MarcaApi; direccion: string | null }
 }
 
@@ -217,7 +219,7 @@ export const cuentaApi = {
   desbloquear: (t: string | null, id: string, bid: string) => conToken<null>(`/negocios/${id}/bloqueos/${bid}`, t, { method: 'DELETE' }),
   citas: (t: string | null, id: string, desde: string, hasta: string) => conToken<Cita[]>(`/negocios/${id}/citas?desde=${desde}&hasta=${hasta}`, t),
   crearCita: (t: string | null, id: string, c: {
-    fecha: string; hora: string; minutos: number; cliente: { nombre: string; celular: string | null }
+    fecha: string; hora: string; minutos: number; cliente: { nombre: string; celular: string | null; correo: string | null }
     servicios: string; nota: string | null; cotizacionId: string | null; forzar: boolean
   }) => conToken<Cita>(`/negocios/${id}/citas`, t, { method: 'POST', body: JSON.stringify(c) }),
   cambiarCita: (t: string | null, id: string, cid: string, a: AccionCita & { forzar: boolean }) =>
@@ -249,7 +251,7 @@ export interface EnvioCotizacion {
   cliente: { nombre: string; celular: string | null }
   items: LineaCotizacion[]; ajustes: { nombre: string; valor: string }[]
   total: number; rango: [number, number]; nota: string | null; acepta: true
-  cita?: { fecha: string; hora: string; servicios: ServicioElegido[] } | null
+  cita?: { fecha: string; hora: string; servicios: ServicioElegido[]; correo: string | null } | null
 }
 /** Id de la opción (código o "paquete:categoría") y su cantidad */
 export interface ServicioElegido { id: string; cantidad: number }

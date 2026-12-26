@@ -24,3 +24,6 @@ export const precioUnidad = (valor: number, modo: 'FIJO' | 'PORCENTAJE') =>
 /** Redondea a un paso amable para precios: 1.000 bajo 100 mil, 5.000 encima */
 export const redondearPrecio = (n: number, modo: 'FIJO' | 'PORCENTAJE') =>
   modo === 'PORCENTAJE' ? Math.round(n) : Math.round(n / (n >= 100_000 ? 5_000 : 1_000)) * (n >= 100_000 ? 5_000 : 1_000)
+
+/** Revisión sencilla para avisar antes de enviar; la API hace la completa */
+export const correoValido = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim())
