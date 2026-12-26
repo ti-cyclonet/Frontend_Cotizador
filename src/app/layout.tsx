@@ -32,6 +32,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-dvh font-sans">
         <Fondo />
         <Proveedores>{children}</Proveedores>
+        {/* Saludo de Navidad de CycloNet (1 dic a 6 ene; se apaga solo) */}
+        <script src="/navidad/saludo-navidad.js" defer />
       </body>
     </html>
   )
