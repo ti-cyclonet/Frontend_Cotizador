@@ -40,7 +40,7 @@ export default function PaginaCotizador() {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col bg-fondo sm:my-6 sm:min-h-[calc(100dvh-3rem)] sm:rounded-[2rem] sm:shadow-elevada">
-      <CotizadorCliente datos={datos} alEnviar={(c) => publicoApi.enviar(slug, c).catch((e) => {
+      <CotizadorCliente datos={datos} horarios={(s) => publicoApi.horarios(slug, s)} alEnviar={(c) => publicoApi.enviar(slug, c).catch((e) => {
         throw e instanceof ErrorApi && e.status === 429 ? new Error('Enviaste varias cotizaciones seguidas. Espera unos minutos.') : e
       })} />
     </main>

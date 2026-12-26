@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { ExternalLink, Eye, LayoutGrid, Palette, RotateCcw, Sparkles } from 'lucide-react'
-import { api, type CotizadorPublico } from '@/lib/api'
+import { api, publicoApi, type CotizadorPublico } from '@/lib/api'
 import { catalogoListo, useBorrador } from '@/lib/borrador'
 import { useCuenta } from '@/lib/cuenta'
 import { useCarga } from '@/lib/useCarga'
@@ -22,6 +22,9 @@ export default function Vista() {
     `vista-${b.sector}`,
   )
 
+  // La agenda se guarda aparte: la página pública dice si ya reciben citas
+  const { datos: publica } = useCarga(b.slug ? (s) => publicoApi.cotizador(b.slug!, s) : null, `vista-publica-${b.slug}`)
+
   const cotizador = useMemo<CotizadorPublico | null>(() => {
     if (!datos) return null
     const [sector, todas] = datos
@@ -33,8 +36,9 @@ export default function Vista() {
       })),
       marcaKotiza: cuenta?.plan.marcaKotiza ?? false,
       recibe: true,
+      agenda: publica?.agenda,
     }
-  }, [datos, b, cuenta])
+  }, [datos, b, cuenta, publica])
 
   if (!listo) return null
 
@@ -58,7 +62,7 @@ export default function Vista() {
           className="relative mx-auto w-full max-w-[380px] rounded-[2.6rem] bg-tinta-900 p-2.5 shadow-elevada">
           <div aria-hidden className="absolute left-1/2 top-2.5 z-20 h-5 w-24 -translate-x-1/2 rounded-b-2xl bg-tinta-900" />
           <div className="h-[min(720px,calc(100dvh-13rem))] min-h-[520px] overflow-y-auto overscroll-contain rounded-[2.1rem] bg-fondo [scrollbar-width:thin]">
-            {cotizador ? <CotizadorCliente key={vez} datos={cotizador} modo="vista" />
+            {cotizador ? <CotizadorCliente key={vez} datos={cotizador} modo="vista" horarios={b.slug ? (s) => publicoApi.horarios(b.slug!, s) : undefined} />
               : error ? (
                 <div className="grid h-full place-items-center p-6 text-center text-sm text-suave">
                   <div>{error}<button type="button" onClick={reintentar} className="mt-3 block w-full font-bold text-cian-700">Reintentar</button></div>

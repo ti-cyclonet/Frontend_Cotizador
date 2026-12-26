@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Bell, ChevronsUpDown, Eye, Palette, Plus, QrCode, Sparkles, X } from 'lucide-react'
+import { Bell, CalendarDays, ChevronsUpDown, Eye, Palette, Plus, QrCode, Sparkles, X } from 'lucide-react'
 import { useBorrador } from '@/lib/borrador'
 import { etiquetaPlan, useCuenta } from '@/lib/cuenta'
 import { hace, useCotizaciones } from '@/lib/cotizaciones'
+import { cuando, hoyCo, useCitas } from '@/lib/agenda'
 import { cn, dineroCorto } from '@/lib/formato'
 import { Logo } from '@/components/marca/Logo'
 import { LogoNegocio } from './LogoNegocio'
@@ -17,10 +18,11 @@ const resorte = { type: 'spring' as const, stiffness: 420, damping: 32 }
 
 export { iniciales } from './LogoNegocio'
 
-/** Acciones del botón central. */
-function useAcciones() {
+/** Acciones del botón central. En el computador la agenda ya está en el menú. */
+function useAcciones(conAgenda = false) {
   const router = useRouter()
   return [
+    ...(conAgenda ? [{ clave: 'agenda', etiqueta: 'Agenda', icono: CalendarDays, grande: false, correr: () => router.push('/agenda') }] : []),
     { clave: 'marca', etiqueta: 'Mi marca', icono: Palette, correr: () => router.push('/marca') },
     { clave: 'qr', etiqueta: 'Mi QR', icono: QrCode, grande: true, correr: () => router.push('/qr') },
     { clave: 'vista', etiqueta: 'Vista cliente', icono: Eye, correr: () => router.push('/vista') },
@@ -56,7 +58,9 @@ export function BarraSuperior() {
 
 function PanelAvisos({ abierto, alCerrar }: { abierto: boolean; alCerrar: () => void }) {
   const { lista } = useCotizaciones()
-  const nuevas = (lista ?? []).filter((c) => c.estado === 'nueva').slice(0, 4)
+  const { pendientes } = useCitas(hoyCo(), hoyCo())
+  // Las que traen cita por confirmar ya salen arriba
+  const nuevas = (lista ?? []).filter((c) => c.estado === 'nueva' && c.cita?.estado !== 'pendiente').slice(0, 4)
   return (
     <AnimatePresence>
       {abierto && (
@@ -70,8 +74,16 @@ function PanelAvisos({ abierto, alCerrar }: { abierto: boolean; alCerrar: () => 
               <p className="flex items-center gap-2 text-sm font-extrabold"><Bell size={16} className="text-cian-700" /> Notificaciones</p>
               <button onClick={alCerrar} aria-label="Cerrar" className="grid h-8 w-8 place-items-center rounded-full text-suave hover:bg-fondo"><X size={16} /></button>
             </div>
-            {nuevas.length ? (
+            {nuevas.length || pendientes.length ? (
               <ul className="mt-3 grid gap-1">
+                {pendientes.slice(0, 4).map((c) => (
+                  <li key={c.id}>
+                    <Link href="/agenda" onClick={alCerrar} className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-fondo">
+                      <CalendarDays size={16} className="shrink-0 text-chispa" />
+                      <span className="min-w-0 flex-1 text-sm"><b>{c.cliente.nombre}</b> pide cita el {cuando(c.inicio)}</span>
+                    </Link>
+                  </li>
+                ))}
                 {nuevas.map((c) => (
                   <li key={c.id}>
                     <Link href="/cotizaciones" onClick={alCerrar} className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-fondo">
@@ -86,7 +98,7 @@ function PanelAvisos({ abierto, alCerrar }: { abierto: boolean; alCerrar: () => 
               <div className="py-8 text-center">
                 <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-fondo text-suave"><Bell size={22} /></span>
                 <p className="mt-3 text-sm font-bold">Todo tranquilo por ahora</p>
-                <p className="mt-1 text-xs text-suave">Cuando un cliente cotice, te avisamos aquí.</p>
+                <p className="mt-1 text-xs text-suave">Cuando un cliente cotice o pida cita, te avisamos aquí.</p>
               </div>
             )}
           </motion.div>
@@ -103,7 +115,7 @@ export function BarraInferior() {
   const pathname = usePathname()
   const [abierto, setAbierto] = useState(false)
   const oculta = useOcultarAlBajar(abierto)
-  const acciones = useAcciones()
+  const acciones = useAcciones(true)
 
   useEffect(() => setAbierto(false), [pathname])
 
@@ -113,7 +125,7 @@ export function BarraInferior() {
         {abierto && (
           <motion.div className="fixed inset-0 z-[55]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
             <div className="absolute inset-0 bg-tinta/55 backdrop-blur-sm" onClick={() => setAbierto(false)} />
-            <div className="pointer-events-none absolute inset-x-0 bottom-[calc(7.5rem+env(safe-area-inset-bottom,0px))] flex items-end justify-center gap-6">
+            <div className="pointer-events-none absolute inset-x-0 bottom-[calc(7.5rem+env(safe-area-inset-bottom,0px))] flex items-end justify-center gap-4">
               {acciones.map((a, i) => (
                 <motion.button
                   key={a.clave} type="button"

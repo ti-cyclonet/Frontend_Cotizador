@@ -2,9 +2,11 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Archive, FileText, MessageCircle, MessagesSquare, QrCode, RotateCcw, Trophy } from 'lucide-react'
+import { Archive, CalendarDays, CalendarPlus, FileText, MessageCircle, MessagesSquare, QrCode, RotateCcw, Trophy } from 'lucide-react'
 import type { Cotizacion, EstadoCotizacion } from '@/lib/api'
 import { useBorrador } from '@/lib/borrador'
+import { cuando, ESTADO_CITA } from '@/lib/agenda'
+import { useCuenta } from '@/lib/cuenta'
 import { hace, useCotizaciones } from '@/lib/cotizaciones'
 import { enlaceWhatsapp, numeroWhatsapp } from '@/lib/cotizar'
 import { cn, dinero, dineroCorto } from '@/lib/formato'
@@ -20,6 +22,7 @@ const PESTAÑAS: { clave: EstadoCotizacion; etiqueta: string; icono: typeof File
 
 export default function Cotizaciones() {
   const { borrador: b } = useBorrador()
+  const { cuenta: plan } = useCuenta()
   const { lista, error, cambiarEstado, cuenta, recargar } = useCotizaciones()
   const [pestaña, setPestaña] = useState<EstadoCotizacion>('nueva')
   const [abierta, setAbierta] = useState<Cotizacion | null>(null)
@@ -63,7 +66,7 @@ export default function Cotizaciones() {
         {lista === null ? (
           <div className="grid gap-3">{[0, 1, 2].map((i) => <div key={i} className="h-24 animate-pulse rounded-xl2 bg-white/70" />)}</div>
         ) : visibles.length ? (
-          <ul className="grid gap-3">
+          <ul className="grid grid-cols-1 gap-3">
             <AnimatePresence initial={false}>
               {visibles.map((c) => (
                 <motion.li key={c.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 40 }}>
@@ -80,6 +83,11 @@ export default function Cotizaciones() {
                         </span>
                         <span className="mt-0.5 block truncate text-[13px] text-suave">{c.items.map((i) => (i.cantidad > 1 ? `${i.cantidad} × ${i.nombre}` : i.nombre)).join(', ')}</span>
                         <span className="numeros mt-1.5 block text-sm font-extrabold">{dineroCorto(c.rango[0])} – {dineroCorto(c.rango[1])}</span>
+                        {c.cita && c.cita.estado !== 'cancelada' && (
+                          <span className={cn('mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold', ESTADO_CITA[c.cita.estado].clase)}>
+                            <CalendarDays size={12} className="shrink-0" /> <span className="truncate">Cita {cuando(c.cita.inicio)}</span>
+                          </span>
+                        )}
                       </span>
                     </div>
                   </button>
@@ -129,6 +137,13 @@ export default function Cotizaciones() {
             {abierta.nota && <p className="mt-3 rounded-2xl bg-fondo px-4 py-3 text-sm"><b>Nota:</b> {abierta.nota}</p>}
 
             <div className="mt-5 grid gap-2">
+              {abierta.cita && abierta.cita.estado !== 'cancelada' ? (
+                <Link href="/agenda" className={claseBoton('suave', 'h-auto min-h-12 py-2.5 text-sm')}>
+                  <CalendarDays size={17} className="shrink-0" /> <span>{ESTADO_CITA[abierta.cita.estado].texto}: {cuando(abierta.cita.inicio)}</span>
+                </Link>
+              ) : plan?.plan.agenda && (
+                <Link href={`/agenda?cotizacion=${abierta.id}`} className={claseBoton('suave', 'h-12 text-sm')}><CalendarPlus size={17} /> Agendar cita</Link>
+              )}
               {abierta.cliente.celular && (
                 <button type="button" onClick={() => responder(abierta)} className={claseBoton('primario', 'h-12 bg-[#25D366] hover:bg-[#1fb857]')}>
                   <MessageCircle size={18} /> Responder por WhatsApp
