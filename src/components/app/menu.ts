@@ -1,4 +1,4 @@
-import { FileText, House, LayoutGrid, Tags, UserRound, type LucideIcon } from 'lucide-react'
+import { CalendarDays, FileText, House, LayoutGrid, Tags, UserRound, type LucideIcon } from 'lucide-react'
 
 export interface ItemMenu { etiqueta: string; icono: LucideIcon; href: string }
 
@@ -11,7 +11,7 @@ export const MENU_DER: ItemMenu[] = [
   { etiqueta: 'Catálogo', icono: LayoutGrid, href: '/catalogo' },
   { etiqueta: 'Precios', icono: Tags, href: '/precios' },
 ]
-/** En el computador el menú lateral también lleva el perfil. */
-export const MENU = [...MENU_IZQ, ...MENU_DER, { etiqueta: 'Perfil', icono: UserRound, href: '/perfil' }]
+/** En el computador el menú lateral también lleva la agenda y el perfil; en el celular la agenda va en el botón central. */
+export const MENU = [...MENU_IZQ, { etiqueta: 'Agenda', icono: CalendarDays, href: '/agenda' }, ...MENU_DER, { etiqueta: 'Perfil', icono: UserRound, href: '/perfil' }]
 
 export const activo = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + '/')

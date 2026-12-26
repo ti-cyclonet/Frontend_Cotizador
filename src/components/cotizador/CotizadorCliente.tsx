@@ -1,15 +1,17 @@
 'use client'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { ArrowLeft, ArrowRight, Check, CircleCheck, Clock, Download, Hand, House, Info, MapPin, Minus, Plus, Search, Send, ShieldCheck } from 'lucide-react'
-import type { CotizadorPublico, EnvioCotizacion } from '@/lib/api'
+import { ArrowLeft, ArrowRight, CalendarDays, Check, CircleCheck, Clock, Download, Hand, House, Info, MapPin, Minus, Plus, Search, Send, ShieldCheck } from 'lucide-react'
+import { ErrorApi, type CotizadorPublico, type EnvioCotizacion, type Horarios, type RespuestaEnvio, type ServicioElegido } from '@/lib/api'
+import { cuando, diaLargo, enlaceCita, horaBonita } from '@/lib/agenda'
 import { armarModelo, calcular, enlaceWhatsapp, mensajeWhatsapp, MINIMO_DESCUENTO, numeroWhatsapp, paraEnviar, seleccionVacia, type Seleccion } from '@/lib/cotizar'
 import { textoSobre } from '@/lib/colores'
 import { cn, dinero, dineroCorto } from '@/lib/formato'
 import { Icono } from '@/components/ui/Icono'
 import { Contador } from '@/components/ui/Contador'
+import { SelectorHora, type Momento } from '@/components/agenda/SelectorHora'
 
-type Paso = 'portada' | 'servicios' | 'preguntas' | 'resultado' | 'contacto' | 'enviado' | 'cerrado'
+type Paso = 'portada' | 'servicios' | 'preguntas' | 'resultado' | 'cita' | 'contacto' | 'enviado' | 'cerrado'
 
 const hoy = () => new Intl.DateTimeFormat('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date())
 const celularValido = (v: string) => { const d = v.replace(/\D/g, ''); return d.length >= 7 && d.length <= 15 }
@@ -18,14 +20,16 @@ const celularValido = (v: string) => { const d = v.replace(/\D/g, ''); return d.
  * Lo que ve el cliente del negocio al escanear el QR: la portada del negocio
  * (si la encendió), elige servicios,
  * responde unas preguntas y ve su precio aproximado sin dar ningún dato.
- * Luego decide: enviar su solicitud (nombre, celular y autorización), guardar
+ * Luego decide: pedir cita (si el negocio la recibe), enviar su solicitud (nombre, celular y autorización), guardar
  * o compartir el precio como imagen, o salir. Mientras no envíe, no se guarda
  * nada. En modo "vista" el negocio lo prueba tal cual, sin enviar nada.
  */
-export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
+export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }: {
   datos: CotizadorPublico
   modo?: 'publico' | 'vista'
-  alEnviar?: (c: EnvioCotizacion) => Promise<{ guardada: boolean }>
+  alEnviar?: (c: EnvioCotizacion) => Promise<RespuestaEnvio>
+  /** Horas libres para lo que eligió; sin esto no se ofrece cita */
+  horarios?: (s: ServicioElegido[]) => Promise<Horarios>
 }) {
   const modelo = useMemo(() => armarModelo(datos), [datos])
   const presentacion = datos.presentacion?.activa ? datos.presentacion : null
@@ -38,6 +42,9 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
+  /** Hora que eligió; null = solo envía la cotización */
+  const [momento, setMomento] = useState<Momento | null>(null)
+  const [cita, setCita] = useState<RespuestaEnvio['cita'] | null>(null)
   const raiz = useRef<HTMLDivElement>(null)
   const primera = useRef(true)
   /** Quien pidió menos movimiento en su celular ve todo quieto */
@@ -56,6 +63,8 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
   const sobrePrincipal = textoSobre(principal)
   const nombre = datos.nombre || 'El negocio'
   const wa = numeroWhatsapp(datos.whatsapp)
+  const conCita = !!datos.agenda && !!horarios
+  const elegidos: ServicioElegido[] = Object.entries(sel.items).filter(([id, n]) => modelo.opciones[id] && n > 0).map(([id, cantidad]) => ({ id, cantidad }))
   const totalOpciones = Object.keys(modelo.opciones).length
 
   const cambiar = (id: string, d: number) => setSel((s) => {
@@ -75,15 +84,18 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
   const siguiente = () => {
     if (paso === 'servicios') setPaso(modelo.preguntas.length ? 'preguntas' : 'resultado')
     else if (paso === 'preguntas') setPaso('resultado')
-    else if (paso === 'resultado') setPaso('contacto')
+    else if (paso === 'resultado') setPaso(conCita ? 'cita' : 'contacto')
+    else if (paso === 'cita') setPaso('contacto')
   }
   const atras = () => {
     if (paso === 'preguntas') setPaso('servicios')
     else if (paso === 'resultado') setPaso(modelo.preguntas.length ? 'preguntas' : 'servicios')
-    else if (paso === 'contacto') setPaso('resultado')
+    else if (paso === 'cita') { setMomento(null); setPaso('resultado') }
+    else if (paso === 'contacto') setPaso(momento ? 'cita' : 'resultado')
   }
 
-  const mensaje = mensajeWhatsapp(datos.nombre, r, cliente)
+  const textoCita = momento ? `${diaLargo(momento.fecha)} a las ${horaBonita(momento.hora)}` : null
+  const mensaje = mensajeWhatsapp(datos.nombre, r, cliente, textoCita ? { cuando: textoCita, enlace: cita ? enlaceCita(cita.clave) : null } : null)
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault()
@@ -92,9 +104,15 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
     if (modo === 'vista' || !alEnviar) { setPaso('enviado'); return }
     setEnviando(true)
     try {
-      await alEnviar(paraEnviar(r, cliente))
+      const res = await alEnviar({ ...paraEnviar(r, cliente), ...(momento ? { cita: { ...momento, servicios: elegidos } } : {}) })
+      setCita(res.cita ?? null)
       setPaso('enviado')
     } catch (err) {
+      // Otro cliente tomó la hora mientras escribía: vuelve a elegir sin perder sus datos
+      if (err instanceof ErrorApi && (err.code === 'HORA_OCUPADA' || err.code === 'SIN_AGENDA')) {
+        setMomento(null)
+        setPaso(err.code === 'HORA_OCUPADA' ? 'cita' : 'contacto')
+      }
       setError(err instanceof Error ? err.message : 'No pudimos enviar tu cotización. Intenta de nuevo.')
     } finally {
       setEnviando(false)
@@ -159,7 +177,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
         </div>
         {paso !== 'enviado' && paso !== 'cerrado' && (
           <div className="relative mt-5 flex gap-1.5" aria-hidden>
-            {(['servicios', ...(modelo.preguntas.length ? ['preguntas'] : []), 'resultado', 'contacto'] as Paso[]).map((p, i, todos) => (
+            {(['servicios', ...(modelo.preguntas.length ? ['preguntas'] : []), 'resultado', ...(paso === 'cita' || momento ? ['cita'] : []), 'contacto'] as Paso[]).map((p, i, todos) => (
               <span key={p} className="h-1.5 flex-1 overflow-hidden rounded-full" style={{ background: `${sobrePrincipal}33` }}>
                 <motion.span className="block h-full rounded-full" style={{ background: sobrePrincipal }}
                   initial={false} animate={{ width: todos.indexOf(paso) >= i ? '100%' : '0%' }} transition={{ duration: 0.35 }} />
@@ -341,13 +359,21 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
                 <p className="mt-6 text-sm font-extrabold">¿Qué quieres hacer?</p>
                 <motion.div className="mt-2 grid gap-2" initial={quieto ? false : 'oculto'} animate="visible"
                   variants={{ visible: { transition: { staggerChildren: 0.08, delayChildren: 0.4 } } }}>
-                  <motion.button type="button" onClick={() => setPaso('contacto')} variants={APARECER} whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}
-                    className="relative flex items-center gap-3 overflow-hidden rounded-2xl border border-transparent p-3.5 text-left shadow-tarjeta" style={{ background: `${acento}14`, boxShadow: `0 0 0 2px ${acento}` }}>
-                    <motion.span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl" style={{ background: acento, color: textoSobre(acento) }}
-                      animate={quieto ? undefined : { rotate: [0, -12, 8, 0], x: [0, 2, 0] }} transition={{ duration: 0.9, delay: 1.2, repeat: Infinity, repeatDelay: 3 }}>
+                  {conCita && (
+                    <motion.button type="button" onClick={() => setPaso('cita')} variants={APARECER} whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}
+                      className="flex items-center gap-3 rounded-2xl p-3.5 text-left shadow-tarjeta" style={{ background: `${acento}14`, boxShadow: `0 0 0 2px ${acento}` }}>
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl" style={{ background: acento, color: textoSobre(acento) }}><CalendarDays size={18} /></span>
+                      <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Pedir una cita</span><span className="block text-[13px] text-suave">Eliges día y hora, y {nombre} te la confirma.</span></span>
+                      <ArrowRight size={17} className="shrink-0 opacity-50" />
+                    </motion.button>
+                  )}
+                  <motion.button type="button" onClick={() => { setMomento(null); setPaso('contacto') }} variants={APARECER} whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}
+                    className="relative flex items-center gap-3 overflow-hidden rounded-2xl border border-transparent p-3.5 text-left shadow-tarjeta" style={conCita ? { background: '#fff', borderColor: '#E3EAF2', boxShadow: 'none' } : { background: `${acento}14`, boxShadow: `0 0 0 2px ${acento}` }}>
+                    <motion.span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl" style={conCita ? { background: '#F4F7FB', color: '#3A5A7A' } : { background: acento, color: textoSobre(acento) }}
+                      animate={quieto || conCita ? undefined : { rotate: [0, -12, 8, 0], x: [0, 2, 0] }} transition={{ duration: 0.9, delay: 1.2, repeat: Infinity, repeatDelay: 3 }}>
                       <Send size={18} />
                     </motion.span>
-                    <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Enviar mi solicitud</span><span className="block text-[13px] text-suave">Dejas tu nombre y celular y {nombre} te contacta.</span></span>
+                    <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">{conCita ? 'Enviar mi solicitud sin cita' : 'Enviar mi solicitud'}</span><span className="block text-[13px] text-suave">Dejas tu nombre y celular y {nombre} te contacta.</span></span>
                     <ArrowRight size={17} className="shrink-0 opacity-50" />
                   </motion.button>
                   <motion.button type="button" onClick={guardarPrecio} disabled={guardando} variants={APARECER} whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}
@@ -361,6 +387,19 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
                     <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Solo quería saber el precio</span><span className="block text-[13px] text-suave">Terminas aquí, sin dejar tus datos.</span></span>
                   </motion.button>
                 </motion.div>
+              </>
+            )}
+
+            {paso === 'cita' && horarios && (
+              <>
+                <h2 className="text-xl font-extrabold">¿Cuándo te queda bien?</h2>
+                <p className="mb-4 mt-1 text-sm text-suave">Elige una hora libre. {nombre} te la confirma.</p>
+                {error && <p role="alert" className="mb-4 rounded-2xl bg-chispa-50 px-4 py-3 text-sm font-semibold text-chispa-600">{error}</p>}
+                <SelectorHora cargar={() => horarios(elegidos)} valor={momento} alElegir={(m) => { setMomento(m); setError(null) }} acento={acento}
+                  vacio={`Envía tu solicitud y ${nombre} te contacta para acordar la hora.`} />
+                <button type="button" onClick={() => { setMomento(null); setError(null); setPaso('contacto') }} className="mx-auto mt-5 block text-sm font-bold text-suave underline-offset-4 hover:underline">
+                  Enviar mi solicitud sin cita
+                </button>
               </>
             )}
 
@@ -392,6 +431,9 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
               <form id="contacto" onSubmit={enviar}>
                 <h2 className="text-xl font-extrabold">¿A quién le escribimos?</h2>
                 <p className="mt-1 text-sm text-suave">{nombre} recibe tu solicitud y te contacta para confirmar el precio final.</p>
+                {textoCita && (
+                  <p className="mt-4 flex items-start gap-2.5 rounded-2xl bg-white px-4 py-3 text-sm font-bold"><CalendarDays size={18} className="shrink-0" style={{ color: acento }} /> <span className="first-letter:uppercase">{textoCita}</span></p>
+                )}
                 <div className="mt-5 grid gap-3">
                   <Campo etiqueta="Tu nombre" valor={cliente.nombre} alCambiar={(nombre) => setCliente((c) => ({ ...c, nombre }))} max={80} auto="name" requerido />
                   <Campo etiqueta="Tu celular o WhatsApp" valor={cliente.celular} alCambiar={(celular) => setCliente((c) => ({ ...c, celular }))} max={20} auto="tel" tipo="tel" requerido />
@@ -402,11 +444,11 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
                   </label>
                   <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-white p-3.5 text-[13px] leading-snug text-tinta/80">
                     <input type="checkbox" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0" style={{ accentColor: acento }} />
-                    <span>Acepto que {nombre} use mis datos solo para responder esta cotización (Ley 1581 de 2012).</span>
+                    <span>Acepto que {nombre} use mis datos solo para responder esta cotización{momento ? ' y atender mi cita' : ''} (Ley 1581 de 2012).</span>
                   </label>
                   {error && <p role="alert" className="rounded-2xl bg-chispa-50 px-4 py-3 text-sm font-semibold text-chispa-600">{error}</p>}
                 </div>
-                <button type="button" onClick={() => { setCliente({ nombre: '', celular: '', nota: '' }); setAcepta(false); setPaso('cerrado') }}
+                <button type="button" onClick={() => { setCliente({ nombre: '', celular: '', nota: '' }); setAcepta(false); setMomento(null); setPaso('cerrado') }}
                   className="mx-auto mt-5 block text-sm font-bold text-suave underline-offset-4 hover:underline">
                   Cancelar, no enviar nada
                 </button>
@@ -432,6 +474,13 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
                     ? 'En la página real la cotización te llega a Kotiza y tu cliente la manda a tu WhatsApp con este mensaje:'
                     : wa ? `Tu cotización llegó a ${nombre}. Mándala también por WhatsApp para que te respondan más rápido.` : `Tu cotización llegó a ${nombre}. Te van a contactar pronto.`}
                 </p>
+                {textoCita && (
+                  <div className="mx-auto mt-4 max-w-sm rounded-2xl border border-linea bg-white p-4 text-left">
+                    <p className="flex items-start gap-2.5 text-[15px] font-extrabold"><CalendarDays size={19} className="mt-0.5 shrink-0" style={{ color: acento }} /> <span className="first-letter:uppercase">{cita ? cuando(cita.inicio) : textoCita}</span></p>
+                    <p className="mt-1 text-[13px] text-suave">Te apartamos la hora. Falta que {nombre} la confirme.</p>
+                    {cita && <a href={`/cita/${cita.clave}`} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm font-bold underline underline-offset-4">Ver, cambiar o cancelar mi cita</a>}
+                  </div>
+                )}
                 {modo === 'vista' && (
                   <pre className="mx-auto mt-4 max-w-sm whitespace-pre-wrap rounded-2xl rounded-tl-sm bg-[#DCF8C6] p-4 text-left font-sans text-[13px] leading-relaxed text-tinta shadow-tarjeta">{mensaje}</pre>
                 )}
@@ -441,7 +490,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
                     <Send size={18} /> Enviar por WhatsApp
                   </a>
                 )}
-                <button type="button" onClick={() => { setSel(seleccionVacia()); setAcepta(false); setPaso('servicios') }}
+                <button type="button" onClick={() => { setSel(seleccionVacia()); setAcepta(false); setMomento(null); setCita(null); setPaso('servicios') }}
                   className="mx-auto mt-4 block text-sm font-bold text-suave underline-offset-4 hover:underline">
                   Hacer otra cotización
                 </button>
@@ -470,13 +519,13 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar }: {
             {paso === 'contacto' ? (
               <button type="submit" form="contacto" disabled={cliente.nombre.trim().length < 2 || !celularValido(cliente.celular) || !acepta || enviando}
                 className={cn(botonPrincipal, 'flex-1')} style={{ background: principal, color: sobrePrincipal }}>
-                {enviando ? 'Enviando…' : modo === 'vista' ? 'Enviar (prueba)' : 'Enviar mi solicitud'} <Send size={17} />
+                {enviando ? 'Enviando…' : modo === 'vista' ? 'Enviar (prueba)' : momento ? 'Pedir mi cita' : 'Enviar mi solicitud'} <Send size={17} />
               </button>
             ) : (
-              <motion.button type="button" onClick={siguiente} disabled={!r.cantidad} whileTap={{ scale: 0.97 }}
+              <motion.button type="button" onClick={siguiente} disabled={!r.cantidad || (paso === 'cita' && !momento)} whileTap={{ scale: 0.97 }}
                 animate={quieto || !r.cantidad ? undefined : { scale: [1, 1.04, 1] }} transition={{ duration: 0.4 }}
                 className={cn(botonPrincipal, paso === 'servicios' ? 'w-auto min-w-[150px]' : 'flex-1')} style={{ background: principal, color: sobrePrincipal }}>
-                {paso === 'resultado' ? <>Enviar mi solicitud <Send size={17} /></> : (
+                {paso === 'resultado' ? (conCita ? <>Pedir una cita <CalendarDays size={17} /></> : <>Enviar mi solicitud <Send size={17} /></>) : (
                   <>Continuar <motion.span className="grid" animate={quieto || !r.cantidad ? undefined : { x: [0, 4, 0] }} transition={{ duration: 1.1, repeat: Infinity, repeatDelay: 0.8 }}><ArrowRight size={18} /></motion.span></>
                 )}
               </motion.button>

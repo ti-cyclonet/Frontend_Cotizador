@@ -113,7 +113,7 @@ async function conToken<T>(ruta: string, token: string | null, init: RequestInit
 export type ClavePlan = 'gratis' | 'basico' | 'negocio' | 'pro'
 export interface Plan {
   clave: ClavePlan; nombre: string; precioMes: number; precioAnual: number
-  negocios: number; cotizacionesMes: number | null; marcaKotiza: boolean; destacado?: boolean; incluye: string[]
+  negocios: number; cotizacionesMes: number | null; marcaKotiza: boolean; agenda?: boolean; destacado?: boolean; incluye: string[]
   /** Paquete en Authoriza; null = no se puede contratar ahora (o es Gratis) */
   packageId?: string | null
 }
@@ -164,6 +164,37 @@ export interface Cotizacion {
   cliente: { nombre: string; celular: string | null }
   items: LineaCotizacion[]; ajustes: { nombre: string; valor: string }[]
   total: number; rango: [number, number]; nota: string | null; estado: EstadoCotizacion
+  /** Su última cita, si pidió una */
+  cita?: { id: string; inicio: string; estado: EstadoCita } | null
+}
+
+/* ---------------- agenda ---------------- */
+
+export type EstadoCita = 'pendiente' | 'confirmada' | 'cancelada' | 'atendida' | 'no-asistio' | 'vencida'
+export interface Cita {
+  id: string; clave: string; cotizacionId: string | null; inicio: string; fin: string
+  cliente: { nombre: string; celular: string | null }; servicios: string; nota: string | null
+  estado: EstadoCita; vence: string | null; canceloCliente: boolean; creado: string
+}
+export interface ConfigAgenda {
+  activa: boolean
+  /** 0 = domingo … 6 = sábado → franjas de atención */
+  dias: Record<string, { desde: string; hasta: string }[]>
+  cupos: number; paso: number; anticipacion: number; diasAdelante: number; duracionBase: number
+  duraciones: Record<string, number>
+}
+export interface AgendaNegocio {
+  /** El plan trae agenda */
+  disponible: boolean
+  config: ConfigAgenda
+  bloqueos: { id: string; inicio: string; fin: string; motivo: string | null }[]
+}
+export type AccionCita = { accion: 'confirmar' | 'cancelar' | 'atendida' | 'no-asistio' } | { accion: 'mover'; fecha: string; hora: string }
+export interface Horarios { duracion: number; dias: { fecha: string; horas: string[] }[] }
+export interface CitaPublica {
+  inicio: string; fin: string; estado: EstadoCita; canceloCliente: boolean; vence: string | null
+  cliente: string; servicios: string; sePuedeMover: boolean; sePuedeCancelar: boolean
+  negocio: { nombre: string; slug: string; whatsapp: string | null; marca: MarcaApi; direccion: string | null }
 }
 
 export const cuentaApi = {
@@ -178,6 +209,19 @@ export const cuentaApi = {
   cotizaciones: (t: string | null, id: string) => conToken<Cotizacion[]>(`/negocios/${id}/cotizaciones`, t),
   estado: (t: string | null, id: string, cid: string, estado: EstadoCotizacion) =>
     conToken<Cotizacion>(`/negocios/${id}/cotizaciones/${cid}`, t, { method: 'PATCH', body: JSON.stringify({ estado }) }),
+
+  agenda: (t: string | null, id: string) => conToken<AgendaNegocio>(`/negocios/${id}/agenda`, t),
+  guardarAgenda: (t: string | null, id: string, c: ConfigAgenda) => conToken<ConfigAgenda>(`/negocios/${id}/agenda`, t, { method: 'PUT', body: JSON.stringify(c) }),
+  bloquear: (t: string | null, id: string, b: { desde: { fecha: string; hora: string }; hasta: { fecha: string; hora: string }; motivo: string | null }) =>
+    conToken<AgendaNegocio['bloqueos'][number]>(`/negocios/${id}/bloqueos`, t, { method: 'POST', body: JSON.stringify(b) }),
+  desbloquear: (t: string | null, id: string, bid: string) => conToken<null>(`/negocios/${id}/bloqueos/${bid}`, t, { method: 'DELETE' }),
+  citas: (t: string | null, id: string, desde: string, hasta: string) => conToken<Cita[]>(`/negocios/${id}/citas?desde=${desde}&hasta=${hasta}`, t),
+  crearCita: (t: string | null, id: string, c: {
+    fecha: string; hora: string; minutos: number; cliente: { nombre: string; celular: string | null }
+    servicios: string; nota: string | null; cotizacionId: string | null; forzar: boolean
+  }) => conToken<Cita>(`/negocios/${id}/citas`, t, { method: 'POST', body: JSON.stringify(c) }),
+  cambiarCita: (t: string | null, id: string, cid: string, a: AccionCita & { forzar: boolean }) =>
+    conToken<Cita>(`/negocios/${id}/citas/${cid}`, t, { method: 'PATCH', body: JSON.stringify(a) }),
 }
 
 /* ---------------- página pública (sin cuenta) ---------------- */
@@ -198,15 +242,28 @@ export interface CotizadorPublico {
   unidades: UnidadPublica[]
   marcaKotiza: boolean
   recibe: boolean
+  /** El cliente puede pedir cita al terminar */
+  agenda?: boolean
 }
 export interface EnvioCotizacion {
   cliente: { nombre: string; celular: string | null }
   items: LineaCotizacion[]; ajustes: { nombre: string; valor: string }[]
   total: number; rango: [number, number]; nota: string | null; acepta: true
+  cita?: { fecha: string; hora: string; servicios: ServicioElegido[] } | null
 }
+/** Id de la opción (código o "paquete:categoría") y su cantidad */
+export interface ServicioElegido { id: string; cantidad: number }
+export interface RespuestaEnvio { guardada: boolean; id?: string; motivo?: string; cita?: { clave: string; inicio: string; fin: string } }
 
 export const publicoApi = {
   cotizador: (slug: string, s?: AbortSignal) => conToken<CotizadorPublico>(`/publico/${encodeURIComponent(slug)}`, null, { signal: s }),
   enviar: (slug: string, c: EnvioCotizacion) =>
-    conToken<{ guardada: boolean; id?: string; motivo?: string }>(`/publico/${encodeURIComponent(slug)}/cotizaciones`, null, { method: 'POST', body: JSON.stringify(c) }),
+    conToken<RespuestaEnvio>(`/publico/${encodeURIComponent(slug)}/cotizaciones`, null, { method: 'POST', body: JSON.stringify(c) }),
+  /** Horas libres según lo que eligió */
+  horarios: (slug: string, s: ServicioElegido[]) =>
+    conToken<Horarios>(`/publico/${encodeURIComponent(slug)}/horarios?servicios=${encodeURIComponent(s.map((x) => `${x.id}:${x.cantidad}`).join(','))}`, null),
+  cita: (clave: string, s?: AbortSignal) => conToken<CitaPublica>(`/publico/citas/${encodeURIComponent(clave)}`, null, { signal: s }),
+  horariosCita: (clave: string) => conToken<Horarios>(`/publico/citas/${encodeURIComponent(clave)}/horarios`, null),
+  cancelarCita: (clave: string) => conToken<CitaPublica>(`/publico/citas/${encodeURIComponent(clave)}/cancelar`, null, { method: 'POST' }),
+  moverCita: (clave: string, m: { fecha: string; hora: string }) => conToken<CitaPublica>(`/publico/citas/${encodeURIComponent(clave)}/mover`, null, { method: 'POST', body: JSON.stringify(m) }),
 }

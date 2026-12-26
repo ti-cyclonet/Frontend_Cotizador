@@ -133,7 +133,7 @@ export function numeroWhatsapp(n: string | null | undefined) {
   return d.length === 10 && d.startsWith('3') ? `57${d}` : d
 }
 
-export function mensajeWhatsapp(negocio: string, r: Resultado, cliente: { nombre: string; nota?: string | null }) {
+export function mensajeWhatsapp(negocio: string, r: Resultado, cliente: { nombre: string; nota?: string | null }, cita?: { cuando: string; enlace: string | null } | null) {
   const filas = [
     `Hola${negocio ? ` ${negocio}` : ''}, soy ${cliente.nombre}. Hice esta cotización:`,
     '',
@@ -142,6 +142,8 @@ export function mensajeWhatsapp(negocio: string, r: Resultado, cliente: { nombre
     '',
     `Precio aproximado: ${dinero(r.rango[0])} a ${dinero(r.rango[1])}`,
     ...(cliente.nota ? ['', `Nota: ${cliente.nota}`] : []),
+    ...(cita ? ['', `Pedí cita para el ${cita.cuando} ¿Me la confirmas?`] : []),
+    ...(cita?.enlace ? [cita.enlace] : []),
   ]
   return filas.join('\n')
 }
