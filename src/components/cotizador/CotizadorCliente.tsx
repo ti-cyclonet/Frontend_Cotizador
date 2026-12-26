@@ -6,7 +6,7 @@ import { ErrorApi, type CotizadorPublico, type EnvioCotizacion, type Horarios, t
 import { cuando, diaLargo, enlaceCita, horaBonita } from '@/lib/agenda'
 import { armarModelo, calcular, enlaceWhatsapp, mensajeWhatsapp, MINIMO_DESCUENTO, numeroWhatsapp, paraEnviar, seleccionVacia, type Seleccion } from '@/lib/cotizar'
 import { textoSobre } from '@/lib/colores'
-import { cn, dinero, dineroCorto } from '@/lib/formato'
+import { cn, correoValido, dinero, dineroCorto } from '@/lib/formato'
 import { Icono } from '@/components/ui/Icono'
 import { Contador } from '@/components/ui/Contador'
 import { SelectorHora, type Momento } from '@/components/agenda/SelectorHora'
@@ -37,13 +37,14 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
   const [sel, setSel] = useState<Seleccion>(seleccionVacia)
   const [filtro, setFiltro] = useState<string | null>(null)
   const [busqueda, setBusqueda] = useState('')
-  const [cliente, setCliente] = useState({ nombre: '', celular: '', nota: '' })
+  const [cliente, setCliente] = useState({ nombre: '', celular: '', correo: '', nota: '' })
   const [acepta, setAcepta] = useState(false)
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
   /** Hora que eligió; null = solo envía la cotización */
   const [momento, setMomento] = useState<Momento | null>(null)
+  const correoMal = !!momento && !!cliente.correo.trim() && !correoValido(cliente.correo)
   const [cita, setCita] = useState<RespuestaEnvio['cita'] | null>(null)
   const raiz = useRef<HTMLDivElement>(null)
   const primera = useRef(true)
@@ -99,12 +100,12 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault()
-    if (cliente.nombre.trim().length < 2 || !celularValido(cliente.celular) || !acepta) return
+    if (cliente.nombre.trim().length < 2 || !celularValido(cliente.celular) || correoMal || !acepta) return
     setError(null)
     if (modo === 'vista' || !alEnviar) { setPaso('enviado'); return }
     setEnviando(true)
     try {
-      const res = await alEnviar({ ...paraEnviar(r, cliente), ...(momento ? { cita: { ...momento, servicios: elegidos } } : {}) })
+      const res = await alEnviar({ ...paraEnviar(r, cliente), ...(momento ? { cita: { ...momento, servicios: elegidos, correo: cliente.correo.trim() || null } } : {}) })
       setCita(res.cita ?? null)
       setPaso('enviado')
     } catch (err) {
@@ -437,6 +438,12 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                 <div className="mt-5 grid gap-3">
                   <Campo etiqueta="Tu nombre" valor={cliente.nombre} alCambiar={(nombre) => setCliente((c) => ({ ...c, nombre }))} max={80} auto="name" requerido />
                   <Campo etiqueta="Tu celular o WhatsApp" valor={cliente.celular} alCambiar={(celular) => setCliente((c) => ({ ...c, celular }))} max={20} auto="tel" tipo="tel" requerido />
+                  {momento && (
+                    <div>
+                      <Campo etiqueta="Tu correo (opcional)" valor={cliente.correo} alCambiar={(correo) => setCliente((c) => ({ ...c, correo }))} max={120} auto="email" tipo="email" />
+                      <p className={cn('mt-1.5 text-[13px]', correoMal ? 'font-semibold text-chispa-600' : 'text-suave')}>{correoMal ? 'Revisa el correo: parece incompleto.' : 'Te avisamos cuando la confirmen y te la recordamos un día antes.'}</p>
+                    </div>
+                  )}
                   <label className="block">
                     <span className="text-xs font-bold uppercase tracking-[0.12em] text-suave">Algo más que deba saber (opcional)</span>
                     <textarea value={cliente.nota} onChange={(e) => setCliente((c) => ({ ...c, nota: e.target.value }))} maxLength={500} rows={3}
@@ -448,7 +455,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                   </label>
                   {error && <p role="alert" className="rounded-2xl bg-chispa-50 px-4 py-3 text-sm font-semibold text-chispa-600">{error}</p>}
                 </div>
-                <button type="button" onClick={() => { setCliente({ nombre: '', celular: '', nota: '' }); setAcepta(false); setMomento(null); setPaso('cerrado') }}
+                <button type="button" onClick={() => { setCliente({ nombre: '', celular: '', correo: '', nota: '' }); setAcepta(false); setMomento(null); setPaso('cerrado') }}
                   className="mx-auto mt-5 block text-sm font-bold text-suave underline-offset-4 hover:underline">
                   Cancelar, no enviar nada
                 </button>
@@ -477,7 +484,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                 {textoCita && (
                   <div className="mx-auto mt-4 max-w-sm rounded-2xl border border-linea bg-white p-4 text-left">
                     <p className="flex items-start gap-2.5 text-[15px] font-extrabold"><CalendarDays size={19} className="mt-0.5 shrink-0" style={{ color: acento }} /> <span className="first-letter:uppercase">{cita ? cuando(cita.inicio) : textoCita}</span></p>
-                    <p className="mt-1 text-[13px] text-suave">Te apartamos la hora. Falta que {nombre} la confirme.</p>
+                    <p className="mt-1 text-[13px] text-suave">Te apartamos la hora. Falta que {nombre} la confirme{cita && cliente.correo.trim() ? '; te avisamos al correo' : ''}.</p>
                     {cita && <a href={`/cita/${cita.clave}`} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm font-bold underline underline-offset-4">Ver, cambiar o cancelar mi cita</a>}
                   </div>
                 )}
@@ -517,7 +524,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
               </div>
             )}
             {paso === 'contacto' ? (
-              <button type="submit" form="contacto" disabled={cliente.nombre.trim().length < 2 || !celularValido(cliente.celular) || !acepta || enviando}
+              <button type="submit" form="contacto" disabled={cliente.nombre.trim().length < 2 || !celularValido(cliente.celular) || correoMal || !acepta || enviando}
                 className={cn(botonPrincipal, 'flex-1')} style={{ background: principal, color: sobrePrincipal }}>
                 {enviando ? 'Enviando…' : modo === 'vista' ? 'Enviar (prueba)' : momento ? 'Pedir mi cita' : 'Enviar mi solicitud'} <Send size={17} />
               </button>

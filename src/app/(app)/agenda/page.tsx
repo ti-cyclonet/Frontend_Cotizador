@@ -14,8 +14,8 @@ import { Hoja } from '@/components/ui/Hoja'
 import { Cabecera, Vacio } from '@/components/app/Cabecera'
 import { useAviso } from '@/components/app/Aviso'
 
-type Prellenado = { nombre: string; celular: string; servicios: string; cotizacionId: string | null }
-const SIN_DATOS: Prellenado = { nombre: '', celular: '', servicios: '', cotizacionId: null }
+type Prellenado = { nombre: string; celular: string; correo: string; servicios: string; cotizacionId: string | null }
+const SIN_DATOS: Prellenado = { nombre: '', celular: '', correo: '', servicios: '', cotizacionId: null }
 
 /** Las citas del negocio por día o por semana; primero las que esperan respuesta. */
 export default function PaginaAgenda() {
@@ -36,7 +36,7 @@ export default function PaginaAgenda() {
     const id = new URLSearchParams(window.location.search).get('cotizacion')
     if (!id || !cotizaciones) return
     const c = cotizaciones.find((x) => x.id === id)
-    if (c) setNueva({ nombre: c.cliente.nombre, celular: c.cliente.celular ?? '', servicios: c.items.map((i) => (i.cantidad > 1 ? `${i.cantidad} × ${i.nombre}` : i.nombre)).join(', ').slice(0, 500), cotizacionId: c.id })
+    if (c) setNueva({ nombre: c.cliente.nombre, celular: c.cliente.celular ?? '', correo: '', servicios: c.items.map((i) => (i.cantidad > 1 ? `${i.cantidad} × ${i.nombre}` : i.nombre)).join(', ').slice(0, 500), cotizacionId: c.id })
     window.history.replaceState(null, '', '/agenda')
   }, [cotizaciones])
 
@@ -241,6 +241,7 @@ function Detalle({ cita, negocio, alCambiar }: { cita: Cita; negocio: string; al
       <Chip c={c} />
       <h2 className="mt-2 pr-10 text-xl font-extrabold">{c.cliente.nombre}</h2>
       {c.cliente.celular && <p className="text-sm text-suave">{c.cliente.celular}</p>}
+      {c.cliente.correo && <p className="break-all text-sm text-suave">{c.cliente.correo}</p>}
       <div className="mt-4 grid gap-2 rounded-2xl bg-fondo p-4 text-sm">
         <p className="flex gap-2.5 font-bold"><CalendarDays size={17} className="mt-0.5 shrink-0 text-cian-700" /> <span className="first-letter:uppercase">{cuando(c.inicio)}</span></p>
         <p className="flex gap-2.5"><Clock size={17} className="mt-0.5 shrink-0 text-cian-700" /> {duracionBonita((+new Date(c.fin) - +new Date(c.inicio)) / 60_000)}</p>
@@ -267,6 +268,7 @@ function Detalle({ cita, negocio, alCambiar }: { cita: Cita; negocio: string; al
         </div>
       ) : (
         <div className="mt-5 grid gap-2">
+          {cambio && c.cliente.correo && +new Date(c.inicio) > Date.now() && <p className="text-center text-[13px] text-suave">También le avisamos a su correo.</p>}
           {cambio && <BotonAvisar c={c} negocio={negocio} />}
           {(c.estado === 'pendiente' || c.estado === 'vencida') && <button type="button" disabled={ocupado} onClick={() => hacer({ accion: 'confirmar' })} className={claseBoton('primario', 'h-12')}><Check size={18} /> Confirmar cita</button>}
           {!cambio && wa && viva && (
@@ -304,7 +306,7 @@ function NuevaCita({ previo, dia, minutos, negocio, alGuardar }: { previo: Prell
     setOcupado(true); setError(null); setChoque(null)
     try {
       const c = await cuentaApi.crearCita(token, b.id, {
-        fecha: d.fecha, hora: d.hora, minutos: d.minutos, cliente: { nombre: d.nombre.trim(), celular: d.celular.trim() || null },
+        fecha: d.fecha, hora: d.hora, minutos: d.minutos, cliente: { nombre: d.nombre.trim(), celular: d.celular.trim() || null, correo: d.correo.trim() || null },
         servicios: d.servicios.trim(), nota: d.nota.trim() || null, cotizacionId: d.cotizacionId, forzar,
       })
       setHecha(c)
@@ -332,6 +334,7 @@ function NuevaCita({ previo, dia, minutos, negocio, alGuardar }: { previo: Prell
       <h2 className="pr-10 text-xl font-extrabold">Nueva cita</h2>
       <Entrada etiqueta="Cliente" valor={d.nombre} max={80} alCambiar={(nombre) => poner({ nombre })} requerido />
       <Entrada etiqueta="Celular (opcional)" tipo="tel" valor={d.celular} max={20} alCambiar={(celular) => poner({ celular })} />
+      <Entrada etiqueta="Correo (opcional)" tipo="email" valor={d.correo} max={120} alCambiar={(correo) => poner({ correo })} />
       <div className="grid grid-cols-2 gap-3">
         <Entrada etiqueta="Día" tipo="date" valor={d.fecha} min={hoyCo()} alCambiar={(fecha) => poner({ fecha })} requerido />
         <Entrada etiqueta="Hora" tipo="time" valor={d.hora} alCambiar={(hora) => poner({ hora })} requerido />
