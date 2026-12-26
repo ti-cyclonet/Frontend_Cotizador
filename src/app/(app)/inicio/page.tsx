@@ -2,10 +2,11 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
-import { ArrowRight, Check, ChevronsUpDown, Clock, Eye, FileText, LayoutGrid, MessageCircle, MessagesSquare, Palette, QrCode, Store, Trophy } from 'lucide-react'
+import { ArrowRight, CalendarDays, Check, ChevronsUpDown, Clock, Eye, FileText, LayoutGrid, MessageCircle, MessagesSquare, Palette, QrCode, Store, Trophy } from 'lucide-react'
 import { catalogoListo, useBorrador } from '@/lib/borrador'
 import { useCuenta } from '@/lib/cuenta'
 import { hace, useCotizaciones } from '@/lib/cotizaciones'
+import { fechaDe, hoyCo, useCitas } from '@/lib/agenda'
 import { cn, dineroCorto } from '@/lib/formato'
 import { SelectorNegocio } from '@/components/app/SelectorNegocio'
 import { Brillo, claseBoton } from '@/components/ui/Boton'
@@ -25,6 +26,7 @@ export default function Inicio() {
   const { borrador: b, listo, actualizar, negocios } = useBorrador()
   const { cuenta } = useCuenta()
   const { lista, cuenta: contar } = useCotizaciones()
+  const { lista: citas, pendientes } = useCitas(hoyCo(), hoyCo())
   const [selector, setSelector] = useState(false)
   const avisar = useAviso()
   if (!listo) return null
@@ -37,6 +39,7 @@ export default function Inicio() {
     { titulo: 'Comparte tu QR', hecho: b.compartido, icono: QrCode, href: '/qr' },
   ]
   const hechos = pasos.filter((p) => p.hecho).length
+  const deHoy = (citas ?? []).filter((c) => c.estado === 'confirmada' && fechaDe(c.inicio) === hoyCo()).length
 
   return (
     <>
@@ -70,7 +73,7 @@ export default function Inicio() {
             <p className="text-sm text-white/70">{hechos} de {pasos.length} pasos para recibir cotizaciones</p>
           </div>
         </div>
-        <ul className="relative mt-5 grid gap-2">
+        <ul className="relative mt-5 grid grid-cols-1 gap-2">
           {pasos.map((p, i) => {
             const contenido = (
               <>
@@ -109,6 +112,19 @@ export default function Inicio() {
         </motion.div>
       )}
 
+      {hayCatalogo && (cuenta?.plan.agenda || pendientes.length > 0 || deHoy > 0) && (
+        <motion.div {...entrar(3)}>
+          <Link href="/agenda" className={cn('mt-3 flex items-center gap-4 rounded-xl2 border bg-white p-4 shadow-tarjeta transition-transform hover:-translate-y-0.5', pendientes.length ? 'border-chispa/40' : 'border-white')}>
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-cian-50 text-cian-700"><CalendarDays size={20} /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-extrabold">{pendientes.length ? `${pendientes.length} ${pendientes.length === 1 ? 'cita' : 'citas'} por confirmar` : 'Tu agenda'}</span>
+              <span className="block text-[13px] text-suave">{deHoy ? `Hoy tienes ${deHoy} ${deHoy === 1 ? 'cita' : 'citas'}` : 'Tus clientes te piden cita al terminar de cotizar'}</span>
+            </span>
+            <ArrowRight size={18} className="shrink-0 text-suave" />
+          </Link>
+        </motion.div>
+      )}
+
       {/* Números */}
       <motion.div {...entrar(3)} className="mt-4 grid grid-cols-3 gap-3">
         {[
@@ -131,7 +147,7 @@ export default function Inicio() {
           <Link href="/cotizaciones" className="text-sm font-bold text-cian-700">Ver todas</Link>
         </div>
         {lista && lista.length > 0 ? (
-          <ul className="grid gap-2">
+          <ul className="grid grid-cols-1 gap-2">
             {lista.slice(0, 3).map((c) => (
               <li key={c.id}>
                 <Link href="/cotizaciones" className="flex items-center gap-3 rounded-xl2 border border-white bg-white p-3.5 shadow-tarjeta transition-transform hover:-translate-y-0.5">
