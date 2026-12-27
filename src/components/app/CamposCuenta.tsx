@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import { Eye, EyeOff, Loader2, Lock, type Mail } from 'lucide-react'
+import { ChevronDown, Eye, EyeOff, Loader2, Lock, type Mail } from 'lucide-react'
 import { Boton } from '@/components/ui/Boton'
 
 /** Campos de las pantallas de la cuenta: ingresar, registrarse y crear una contraseña nueva. */
@@ -12,6 +12,23 @@ export function Campo({ icono: I, etiqueta, children }: { icono: typeof Mail; et
       <span className="flex items-center gap-3 rounded-2xl border border-white bg-white px-4 shadow-tarjeta focus-within:border-cian focus-within:ring-4 focus-within:ring-cian/15" style={{ height: '3.25rem' }}>
         <I size={18} className="shrink-0 text-suave" />
         {children}
+      </span>
+    </label>
+  )
+}
+
+/** Lista desplegable con el mismo aspecto de los campos de texto. */
+export function Lista({ etiqueta, valor, setValor, opciones }: { etiqueta: string; valor: string; setValor: (v: string) => void; opciones: [string, string][] }) {
+  return (
+    <label className="block min-w-0">
+      <span className="mb-1.5 block text-xs font-bold text-suave">{etiqueta}</span>
+      <span className="relative flex items-center rounded-2xl border border-white bg-white shadow-tarjeta focus-within:border-cian focus-within:ring-4 focus-within:ring-cian/15" style={{ height: '3.25rem' }}>
+        <select value={valor} onChange={(e) => setValor(e.target.value)} required
+          className={`h-full w-full min-w-0 appearance-none rounded-2xl bg-transparent pl-4 pr-9 text-[15px] outline-none ${valor ? 'font-semibold' : 'font-medium text-suave'}`}>
+          <option value="" disabled>Elige…</option>
+          {opciones.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+        </select>
+        <ChevronDown size={17} className="pointer-events-none absolute right-3.5 text-suave" />
       </span>
     </label>
   )

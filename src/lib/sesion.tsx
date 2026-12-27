@@ -30,10 +30,19 @@ export interface DatosRegistro {
   email: string
   password: string
   firstName: string
+  secondName?: string
   firstSurname: string
+  secondSurname?: string
+  /** CC, CE o PP. El documento es único en CycloNet. */
+  documentType: string
+  documentNumber: string
   phone: string
   /** AAAA-MM-DD; Authoriza rechaza menores de 18 años. */
   birthdate: string
+  /** M, F u O */
+  gender: string
+  /** S, C, U, D o V */
+  civilStatus: string
 }
 
 interface Ctx {

@@ -3,10 +3,10 @@ import { Suspense, useEffect, useRef, useState } from 'react'
 import { config } from '@/lib/config'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { AlertCircle, ArrowLeft, Building2, KeyRound, Loader2, Mail, MailCheck, Phone, ShieldCheck, UserRound, CalendarDays } from 'lucide-react'
-import { useSesion, ErrorSesion, type ContratoElegible } from '@/lib/sesion'
+import { AlertCircle, ArrowLeft, Building2, IdCard, KeyRound, Loader2, Mail, MailCheck, Phone, ShieldCheck, UserRound, CalendarDays } from 'lucide-react'
+import { useSesion, ErrorSesion, type ContratoElegible, type DatosRegistro } from '@/lib/sesion'
 import { type LegalDocKey } from '@/lib/legal'
-import { BotonEnviar, Campo, Clave, claseInput, useEnvio } from '@/components/app/CamposCuenta'
+import { BotonEnviar, Campo, Clave, claseInput, Lista, useEnvio } from '@/components/app/CamposCuenta'
 import { DocumentoLegal } from '@/components/app/DocumentoLegal'
 import { cn } from '@/lib/formato'
 import { Logo } from '@/components/marca/Logo'
@@ -34,7 +34,11 @@ function Pantalla() {
   useEffect(() => { if (sesion.listo && sesion.conectado) router.replace(siguiente) }, [sesion.listo, sesion.conectado, router, siguiente])
 
   const ir = (m: Modo) => { setAviso(null); setModo(m) }
-  const fallo = (e: unknown) => setAviso({ texto: e instanceof Error ? e.message : 'Ocurrió un error.', tipo: 'error', codigo: e instanceof ErrorSesion ? e.codigo : undefined })
+  const fallo = (e: unknown) => {
+    setAviso({ texto: e instanceof Error ? e.message : 'Ocurrió un error.', tipo: 'error', codigo: e instanceof ErrorSesion ? e.codigo : undefined })
+    // El aviso sale arriba y el botón del registro queda abajo: sin subir no se ve
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
 
   return (
     <main className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-10 pt-[calc(1.5rem+env(safe-area-inset-top,0px))]">
@@ -205,19 +209,25 @@ function Aceptar({ valor, setValor, verDoc }: { valor: boolean; setValor: (v: bo
 
 const correoValido = (c: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.trim())
 
+/* Los mismos datos y valores que piden InOut y Magenta: la cuenta es una sola en Authoriza. */
+const DOCUMENTOS: [string, string][] = [['CC', 'Cédula de ciudadanía'], ['CE', 'Cédula de extranjería'], ['PP', 'Pasaporte']]
+const SEXOS: [string, string][] = [['F', 'Femenino'], ['M', 'Masculino'], ['O', 'Otro']]
+const ESTADOS_CIVILES: [string, string][] = [['S', 'Soltero(a)'], ['C', 'Casado(a)'], ['U', 'Unión libre'], ['D', 'Divorciado(a)'], ['V', 'Viudo(a)']]
+
 function FormRegistro({ correo, setCorreo, alError, alRegistrar, verDoc, existeCuenta, alCuentaExistente }: Comun & {
   verDoc: (k: LegalDocKey) => void
   existeCuenta: (correo: string) => Promise<boolean | null>
   alCuentaExistente: () => void
-  alRegistrar: (d: { email: string; password: string; firstName: string; firstSurname: string; phone: string; birthdate: string }) => Promise<void>
+  alRegistrar: (d: DatosRegistro) => Promise<void>
 }) {
-  const [d, setD] = useState({ firstName: '', firstSurname: '', phone: '', birthdate: '' })
+  const [d, setD] = useState({ firstName: '', secondName: '', firstSurname: '', secondSurname: '', documentType: 'CC', documentNumber: '', phone: '', birthdate: '', gender: '', civilStatus: '' })
   const [clave, setClave] = useState('')
   const [acepta, setAcepta] = useState(false)
   const [consultando, setConsultando] = useState(false)
   const consultado = useRef('')
   const { cargando, enviar } = useEnvio(alError)
   const cambiar = (k: keyof typeof d) => (e: React.ChangeEvent<HTMLInputElement>) => setD((x) => ({ ...x, [k]: e.target.value }))
+  const poner = (k: keyof typeof d) => (v: string) => setD((x) => ({ ...x, [k]: v }))
   const hoy = new Date()
   const max = new Date(hoy.getFullYear() - 18, hoy.getMonth(), hoy.getDate()).toISOString().slice(0, 10)
 
@@ -237,7 +247,16 @@ function FormRegistro({ correo, setCorreo, alError, alRegistrar, verDoc, existeC
     <form onSubmit={enviar(async () => {
       if (await revisarCorreo()) return
       if (d.birthdate > max) throw new Error('Debes ser mayor de 18 años para registrarte en Kotiza.')
-      await alRegistrar({ ...d, firstName: d.firstName.trim(), firstSurname: d.firstSurname.trim(), phone: d.phone.trim(), email: correo, password: clave })
+      // "1.144.123.456" y "1144123456" son el mismo documento
+      const documento = d.documentNumber.replace(/[\s.]/g, '').toUpperCase()
+      if (!(d.documentType === 'PP' ? /^[A-Z0-9-]{4,20}$/ : /^\d{4,15}$/).test(documento)) {
+        throw new Error(d.documentType === 'PP' ? 'Revisa el número de tu pasaporte: solo letras y números.' : 'Revisa el número de tu cédula: solo números.')
+      }
+      await alRegistrar({
+        ...d, documentNumber: documento, firstName: d.firstName.trim(), firstSurname: d.firstSurname.trim(),
+        secondName: d.secondName.trim() || undefined, secondSurname: d.secondSurname.trim() || undefined,
+        phone: d.phone.trim(), email: correo, password: clave,
+      })
     })} className="grid gap-4">
       <Campo icono={Mail} etiqueta="Correo">
         <input type="email" value={correo} onChange={(e) => setCorreo(e.target.value)} onBlur={() => { void revisarCorreo() }}
@@ -245,11 +264,19 @@ function FormRegistro({ correo, setCorreo, alError, alRegistrar, verDoc, existeC
         {consultando && <Loader2 size={18} className="shrink-0 animate-spin text-suave" aria-label="Revisando el correo" />}
       </Campo>
       <div className="grid grid-cols-2 gap-3">
-        <Campo icono={UserRound} etiqueta="Nombre"><input value={d.firstName} onChange={cambiar('firstName')} required autoComplete="given-name" placeholder="Ana" className={claseInput} /></Campo>
-        <Campo icono={UserRound} etiqueta="Apellido"><input value={d.firstSurname} onChange={cambiar('firstSurname')} required autoComplete="family-name" placeholder="Ruiz" className={claseInput} /></Campo>
+        <Campo icono={UserRound} etiqueta="Primer nombre"><input value={d.firstName} onChange={cambiar('firstName')} required autoComplete="given-name" placeholder="Ana" className={claseInput} /></Campo>
+        <Campo icono={UserRound} etiqueta="Segundo nombre"><input value={d.secondName} onChange={cambiar('secondName')} autoComplete="additional-name" placeholder="Opcional" className={claseInput} /></Campo>
+        <Campo icono={UserRound} etiqueta="Primer apellido"><input value={d.firstSurname} onChange={cambiar('firstSurname')} required autoComplete="family-name" placeholder="Ruiz" className={claseInput} /></Campo>
+        <Campo icono={UserRound} etiqueta="Segundo apellido"><input value={d.secondSurname} onChange={cambiar('secondSurname')} placeholder="Opcional" className={claseInput} /></Campo>
       </div>
+      <Lista etiqueta="Tipo de documento" valor={d.documentType} setValor={poner('documentType')} opciones={DOCUMENTOS} />
+      <Campo icono={IdCard} etiqueta="Número de documento"><input value={d.documentNumber} onChange={cambiar('documentNumber')} required maxLength={24} inputMode={d.documentType === 'PP' ? 'text' : 'numeric'} placeholder="1144123456" className={claseInput} /></Campo>
       <Campo icono={Phone} etiqueta="Celular"><input type="tel" inputMode="tel" value={d.phone} onChange={cambiar('phone')} required pattern="[0-9+ ]{7,15}" autoComplete="tel" placeholder="300 123 4567" className={claseInput} /></Campo>
       <Campo icono={CalendarDays} etiqueta="Fecha de nacimiento"><input type="date" value={d.birthdate} onChange={cambiar('birthdate')} required max={max} autoComplete="bday" className={claseInput} /></Campo>
+      <div className="grid grid-cols-2 gap-3">
+        <Lista etiqueta="Sexo" valor={d.gender} setValor={poner('gender')} opciones={SEXOS} />
+        <Lista etiqueta="Estado civil" valor={d.civilStatus} setValor={poner('civilStatus')} opciones={ESTADOS_CIVILES} />
+      </div>
       <Clave valor={clave} setValor={setClave} nueva />
       <Aceptar valor={acepta} setValor={setAcepta} verDoc={verDoc} />
       <BotonEnviar cargando={cargando}>Crear mi cuenta</BotonEnviar>
