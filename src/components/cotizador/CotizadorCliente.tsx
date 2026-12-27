@@ -46,6 +46,8 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
   const [momento, setMomento] = useState<Momento | null>(null)
   const correoMal = !!momento && !!cliente.correo.trim() && !correoValido(cliente.correo)
   const [cita, setCita] = useState<RespuestaEnvio['cita'] | null>(null)
+  /** Lo que respondió el servidor al enviar; null = aún no se envía */
+  const [guardada, setGuardada] = useState<boolean | null>(null)
   const raiz = useRef<HTMLDivElement>(null)
   const primera = useRef(true)
   /** Quien pidió menos movimiento en su celular ve todo quieto */
@@ -64,7 +66,14 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
   const sobrePrincipal = textoSobre(principal)
   const nombre = datos.nombre || 'El negocio'
   const wa = numeroWhatsapp(datos.whatsapp)
-  const conCita = !!datos.agenda && !!horarios
+  /**
+   * El negocio agotó las cotizaciones de su plan este mes: no se guarda nada, así que
+   * solo le llega si el cliente se la manda por WhatsApp. Al cliente no se le dice por qué.
+   */
+  const sinCupo = modo === 'publico' && (guardada === null ? !datos.recibe : !guardada)
+  /** Ni Kotiza ni WhatsApp: no se piden datos, solo se ofrece guardar el precio */
+  const sinCanal = sinCupo && !wa
+  const conCita = !!datos.agenda && !!horarios && !sinCupo
   const elegidos: ServicioElegido[] = Object.entries(sel.items).filter(([id, n]) => modelo.opciones[id] && n > 0).map(([id, cantidad]) => ({ id, cantidad }))
   const totalOpciones = Object.keys(modelo.opciones).length
 
@@ -85,6 +94,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
   const siguiente = () => {
     if (paso === 'servicios') setPaso(modelo.preguntas.length ? 'preguntas' : 'resultado')
     else if (paso === 'preguntas') setPaso('resultado')
+    else if (paso === 'resultado' && sinCanal) void guardarPrecio()
     else if (paso === 'resultado') setPaso(conCita ? 'cita' : 'contacto')
     else if (paso === 'cita') setPaso('contacto')
   }
@@ -96,7 +106,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
   }
 
   const textoCita = momento ? `${diaLargo(momento.fecha)} a las ${horaBonita(momento.hora)}` : null
-  const mensaje = mensajeWhatsapp(datos.nombre, r, cliente, textoCita ? { cuando: textoCita, enlace: cita ? enlaceCita(cita.clave) : null } : null)
+  const mensaje = mensajeWhatsapp(datos.nombre, r, cliente, textoCita ? { cuando: textoCita, enlace: cita ? enlaceCita(cita.clave) : null, apartada: !sinCupo } : null)
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault()
@@ -107,6 +117,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
     try {
       const res = await alEnviar({ ...paraEnviar(r, cliente), ...(momento ? { cita: { ...momento, servicios: elegidos, correo: cliente.correo.trim() || null } } : {}) })
       setCita(res.cita ?? null)
+      setGuardada(res.guardada)
       setPaso('enviado')
     } catch (err) {
       // Otro cliente tomó la hora mientras escribía: vuelve a elegir sin perder sus datos
@@ -354,7 +365,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                   ))}
                 </ul>
                 <p className="mt-3 flex items-start gap-2 text-[12px] leading-snug text-suave">
-                  <Info size={14} className="mt-px shrink-0" /> Ver este precio no te compromete a nada y no le llega nada a {nombre} hasta que envíes tu solicitud.
+                  <Info size={14} className="mt-px shrink-0" /> Ver este precio no te compromete a nada{sinCanal ? `. ${nombre} no recibe solicitudes por aquí en este momento: guarda el precio y contáctalo directamente.` : ` y no le llega nada a ${nombre} hasta que envíes tu solicitud.`}
                 </p>
 
                 <p className="mt-6 text-sm font-extrabold">¿Qué quieres hacer?</p>
@@ -368,15 +379,15 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                       <ArrowRight size={17} className="shrink-0 opacity-50" />
                     </motion.button>
                   )}
-                  <motion.button type="button" onClick={() => { setMomento(null); setPaso('contacto') }} variants={APARECER} whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}
+                  {!sinCanal && <motion.button type="button" onClick={() => { setMomento(null); setPaso('contacto') }} variants={APARECER} whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}
                     className="relative flex items-center gap-3 overflow-hidden rounded-2xl border border-transparent p-3.5 text-left shadow-tarjeta" style={conCita ? { background: '#fff', borderColor: '#E3EAF2', boxShadow: 'none' } : { background: `${acento}14`, boxShadow: `0 0 0 2px ${acento}` }}>
                     <motion.span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl" style={conCita ? { background: '#F4F7FB', color: '#3A5A7A' } : { background: acento, color: textoSobre(acento) }}
                       animate={quieto || conCita ? undefined : { rotate: [0, -12, 8, 0], x: [0, 2, 0] }} transition={{ duration: 0.9, delay: 1.2, repeat: Infinity, repeatDelay: 3 }}>
                       <Send size={18} />
                     </motion.span>
-                    <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">{conCita ? 'Enviar mi solicitud sin cita' : 'Enviar mi solicitud'}</span><span className="block text-[13px] text-suave">Dejas tu nombre y celular y {nombre} te contacta.</span></span>
+                    <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">{conCita ? 'Enviar mi solicitud sin cita' : 'Enviar mi solicitud'}</span><span className="block text-[13px] text-suave">{sinCupo ? `Se la mandas a ${nombre} por WhatsApp.` : `Dejas tu nombre y celular y ${nombre} te contacta.`}</span></span>
                     <ArrowRight size={17} className="shrink-0 opacity-50" />
-                  </motion.button>
+                  </motion.button>}
                   <motion.button type="button" onClick={guardarPrecio} disabled={guardando} variants={APARECER} whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}
                     className="flex items-center gap-3 rounded-2xl border border-linea bg-white p-3.5 text-left disabled:opacity-60">
                     <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-fondo text-tinta/70"><Download size={18} className={guardando ? 'animate-bounce' : undefined} /></span>
@@ -431,7 +442,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
             {paso === 'contacto' && (
               <form id="contacto" onSubmit={enviar}>
                 <h2 className="text-xl font-extrabold">¿A quién le escribimos?</h2>
-                <p className="mt-1 text-sm text-suave">{nombre} recibe tu solicitud y te contacta para confirmar el precio final.</p>
+                <p className="mt-1 text-sm text-suave">{sinCupo ? `Preparamos el mensaje y tú se lo mandas a ${nombre} por WhatsApp.` : `${nombre} recibe tu solicitud y te contacta para confirmar el precio final.`}</p>
                 {textoCita && (
                   <p className="mt-4 flex items-start gap-2.5 rounded-2xl bg-white px-4 py-3 text-sm font-bold"><CalendarDays size={18} className="shrink-0" style={{ color: acento }} /> <span className="first-letter:uppercase">{textoCita}</span></p>
                 )}
@@ -464,31 +475,33 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
 
             {paso === 'enviado' && (
               <div className="relative pt-4 text-center">
-                {!quieto && <Confeti colores={[acento, principal, '#FFC857', '#FF6B6B']} />}
+                {!quieto && !sinCupo && <Confeti colores={[acento, principal, '#FFC857', '#FF6B6B']} />}
                 <span className="relative mx-auto grid h-20 w-20 place-items-center">
-                  {!quieto && (
+                  {!quieto && !sinCupo && (
                     <motion.span aria-hidden className="absolute inset-0 rounded-full" style={{ background: acento }}
                       initial={{ scale: 0.8, opacity: 0.5 }} animate={{ scale: 1.9, opacity: 0 }} transition={{ duration: 1.1, delay: 0.15, repeat: 2, repeatDelay: 0.4 }} />
                   )}
                   <motion.span initial={{ scale: 0.4, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 14 }}
                     className="relative grid h-20 w-20 place-items-center rounded-full" style={{ background: acento, color: textoSobre(acento) }}>
-                    <CircleCheck size={40} />
+                    {sinCupo ? (wa ? <Send size={34} /> : <Info size={38} />) : <CircleCheck size={40} />}
                   </motion.span>
                 </span>
-                <h2 className="mt-5 text-2xl font-extrabold">{modo === 'vista' ? 'Así termina tu cliente' : '¡Listo!'}</h2>
+                <h2 className="mt-5 text-2xl font-extrabold">{modo === 'vista' ? 'Así termina tu cliente' : !sinCupo ? '¡Listo!' : wa ? 'Falta un paso' : 'No pudimos enviarla'}</h2>
                 <p className="mx-auto mt-2 max-w-xs text-sm text-suave">
                   {modo === 'vista'
                     ? 'En la página real la cotización te llega a Kotiza y tu cliente la manda a tu WhatsApp con este mensaje:'
+                    : sinCupo
+                      ? wa ? `Manda este mensaje por WhatsApp para que tu cotización le llegue a ${nombre}. Si no lo envías, no la recibe.` : `${nombre} no recibe solicitudes por aquí en este momento. Guarda el precio y contáctalo directamente.`
                     : wa ? `Tu cotización llegó a ${nombre}. Mándala también por WhatsApp para que te respondan más rápido.` : `Tu cotización llegó a ${nombre}. Te van a contactar pronto.`}
                 </p>
                 {textoCita && (
                   <div className="mx-auto mt-4 max-w-sm rounded-2xl border border-linea bg-white p-4 text-left">
                     <p className="flex items-start gap-2.5 text-[15px] font-extrabold"><CalendarDays size={19} className="mt-0.5 shrink-0" style={{ color: acento }} /> <span className="first-letter:uppercase">{cita ? cuando(cita.inicio) : textoCita}</span></p>
-                    <p className="mt-1 text-[13px] text-suave">Te apartamos la hora. Falta que {nombre} la confirme{cita && cliente.correo.trim() ? '; te avisamos al correo' : ''}.</p>
+                    <p className="mt-1 text-[13px] text-suave">{sinCupo ? `Esta hora no quedó apartada. Acuérdala con ${nombre}${wa ? ' por WhatsApp' : ''}.` : `Te apartamos la hora. Falta que ${nombre} la confirme${cita && cliente.correo.trim() ? '; te avisamos al correo' : ''}.`}</p>
                     {cita && <a href={`/cita/${cita.clave}`} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm font-bold underline underline-offset-4">Ver, cambiar o cancelar mi cita</a>}
                   </div>
                 )}
-                {modo === 'vista' && (
+                {(modo === 'vista' || (sinCupo && wa)) && (
                   <pre className="mx-auto mt-4 max-w-sm whitespace-pre-wrap rounded-2xl rounded-tl-sm bg-[#DCF8C6] p-4 text-left font-sans text-[13px] leading-relaxed text-tinta shadow-tarjeta">{mensaje}</pre>
                 )}
                 {modo === 'publico' && wa && (
@@ -496,6 +509,12 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                     className={cn(botonPrincipal, 'mx-auto mt-6 max-w-sm bg-[#25D366] text-white')}>
                     <Send size={18} /> Enviar por WhatsApp
                   </a>
+                )}
+                {sinCanal && (
+                  <button type="button" onClick={guardarPrecio} disabled={guardando}
+                    className={cn(botonPrincipal, 'mx-auto mt-6 max-w-sm')} style={{ background: principal, color: sobrePrincipal }}>
+                    <Download size={18} /> {guardando ? 'Preparando…' : 'Guardar el precio'}
+                  </button>
                 )}
                 <button type="button" onClick={() => { setSel(seleccionVacia()); setAcepta(false); setMomento(null); setCita(null); setPaso('servicios') }}
                   className="mx-auto mt-4 block text-sm font-bold text-suave underline-offset-4 hover:underline">
@@ -526,13 +545,13 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
             {paso === 'contacto' ? (
               <button type="submit" form="contacto" disabled={cliente.nombre.trim().length < 2 || !celularValido(cliente.celular) || correoMal || !acepta || enviando}
                 className={cn(botonPrincipal, 'flex-1')} style={{ background: principal, color: sobrePrincipal }}>
-                {enviando ? 'Enviando…' : modo === 'vista' ? 'Enviar (prueba)' : momento ? 'Pedir mi cita' : 'Enviar mi solicitud'} <Send size={17} />
+                {enviando ? 'Enviando…' : sinCupo ? 'Continuar' : modo === 'vista' ? 'Enviar (prueba)' : momento ? 'Pedir mi cita' : 'Enviar mi solicitud'} <Send size={17} />
               </button>
             ) : (
-              <motion.button type="button" onClick={siguiente} disabled={!r.cantidad || (paso === 'cita' && !momento)} whileTap={{ scale: 0.97 }}
+              <motion.button type="button" onClick={siguiente} disabled={!r.cantidad || (paso === 'cita' && !momento) || (paso === 'resultado' && sinCanal && guardando)} whileTap={{ scale: 0.97 }}
                 animate={quieto || !r.cantidad ? undefined : { scale: [1, 1.04, 1] }} transition={{ duration: 0.4 }}
                 className={cn(botonPrincipal, paso === 'servicios' ? 'w-auto min-w-[150px]' : 'flex-1')} style={{ background: principal, color: sobrePrincipal }}>
-                {paso === 'resultado' ? (conCita ? <>Pedir una cita <CalendarDays size={17} /></> : <>Enviar mi solicitud <Send size={17} /></>) : (
+                {paso === 'resultado' ? (sinCanal ? <>Guardar el precio <Download size={17} /></> : conCita ? <>Pedir una cita <CalendarDays size={17} /></> : <>Enviar mi solicitud <Send size={17} /></>) : (
                   <>Continuar <motion.span className="grid" animate={quieto || !r.cantidad ? undefined : { x: [0, 4, 0] }} transition={{ duration: 1.1, repeat: Infinity, repeatDelay: 0.8 }}><ArrowRight size={18} /></motion.span></>
                 )}
               </motion.button>
