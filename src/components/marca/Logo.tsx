@@ -40,14 +40,16 @@ interface KProps {
 export function KSimbolo({ tinta = COLORES.tinta, grosor = 11, animada = false, encuadre = 'icono', className, titulo }: KProps) {
   const id = 'k' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const reducir = useReducedMotion()
-  const anima = animada && !reducir
+  // Con "reducir movimiento" el estado inicial es el mismo del servidor (si no, la K queda invisible
+  // al hidratar) y salta al final sin animarse
+  const ya = { duration: 0 }
   const vb = encuadre === 'icono' ? '5.5 0.5 232 232' : '10 8 222 216'
 
-  const dibujar = (retraso: number): Anim => anima
-    ? { initial: { pathLength: 0, opacity: 0 }, animate: { pathLength: 1, opacity: 1 }, transition: { pathLength: { duration: 0.9, delay: retraso, ease: [0.65, 0, 0.35, 1] as const }, opacity: { duration: 0.01, delay: retraso } } }
+  const dibujar = (retraso: number): Anim => animada
+    ? { initial: { pathLength: 0, opacity: 0 }, animate: { pathLength: 1, opacity: 1 }, transition: reducir ? ya : { pathLength: { duration: 0.9, delay: retraso, ease: [0.65, 0, 0.35, 1] as const }, opacity: { duration: 0.01, delay: retraso } } }
     : {}
-  const aparecer = (retraso: number): Anim => anima
-    ? { initial: { scale: 0, opacity: 0 }, animate: { scale: 1, opacity: 1 }, transition: { type: 'spring', stiffness: 420, damping: 16, delay: retraso } }
+  const aparecer = (retraso: number): Anim => animada
+    ? { initial: { scale: 0, opacity: 0 }, animate: { scale: 1, opacity: 1 }, transition: reducir ? ya : { type: 'spring', stiffness: 420, damping: 16, delay: retraso } }
     : {}
 
   return (
