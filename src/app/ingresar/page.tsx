@@ -3,15 +3,16 @@ import { Suspense, useEffect, useRef, useState } from 'react'
 import { config } from '@/lib/config'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { AlertCircle, ArrowLeft, Building2, Eye, EyeOff, Loader2, Lock, Mail, MailCheck, Phone, ShieldCheck, UserRound, CalendarDays } from 'lucide-react'
-import { useSesion, ErrorSesion, type ContratoElegible } from '@/lib/sesion'
+import { AlertCircle, ArrowLeft, Building2, IdCard, KeyRound, Loader2, Mail, MailCheck, Phone, ShieldCheck, UserRound, CalendarDays } from 'lucide-react'
+import { useSesion, ErrorSesion, type ContratoElegible, type DatosRegistro } from '@/lib/sesion'
 import { type LegalDocKey } from '@/lib/legal'
+import { BotonEnviar, Campo, Clave, claseInput, Lista, useEnvio } from '@/components/app/CamposCuenta'
 import { DocumentoLegal } from '@/components/app/DocumentoLegal'
 import { cn } from '@/lib/formato'
 import { Logo } from '@/components/marca/Logo'
 import { Boton } from '@/components/ui/Boton'
 
-type Modo = 'ingresar' | 'registro' | 'activar' | 'enviado' | 'elegir'
+type Modo = 'ingresar' | 'registro' | 'activar' | 'enviado' | 'elegir' | 'recuperar' | 'recuperado'
 
 export default function Ingresar() {
   return <Suspense><Pantalla /></Suspense>
@@ -22,16 +23,22 @@ function Pantalla() {
   const router = useRouter()
   const params = useSearchParams()
   const siguiente = seguro(params.get('siguiente'))
-  const [modo, setModo] = useState<Modo>(params.get('modo') === 'registro' ? 'registro' : 'ingresar')
+  const [modo, setModo] = useState<Modo>(() => { const m = params.get('modo'); return m === 'registro' || m === 'recuperar' ? m : 'ingresar' })
   const [correo, setCorreo] = useState('')
-  const [aviso, setAviso] = useState<{ texto: string; tipo: 'error' | 'ok'; codigo?: string } | null>(null)
+  const [aviso, setAviso] = useState<{ texto: string; tipo: 'error' | 'ok'; codigo?: string } | null>(
+    // Viene de crear una contraseña nueva con el enlace del correo
+    params.get('aviso') === 'clave' ? { texto: 'Tu contraseña quedó cambiada. Ingresa con la nueva.', tipo: 'ok' } : null)
   const [elegibles, setElegibles] = useState<{ contratos: ContratoElegible[]; token: string } | null>(null)
   const [doc, setDoc] = useState<LegalDocKey | null>(null)
 
   useEffect(() => { if (sesion.listo && sesion.conectado) router.replace(siguiente) }, [sesion.listo, sesion.conectado, router, siguiente])
 
   const ir = (m: Modo) => { setAviso(null); setModo(m) }
-  const fallo = (e: unknown) => setAviso({ texto: e instanceof Error ? e.message : 'Ocurrió un error.', tipo: 'error', codigo: e instanceof ErrorSesion ? e.codigo : undefined })
+  const fallo = (e: unknown) => {
+    setAviso({ texto: e instanceof Error ? e.message : 'Ocurrió un error.', tipo: 'error', codigo: e instanceof ErrorSesion ? e.codigo : undefined })
+    // El aviso sale arriba y el botón del registro queda abajo: sin subir no se ve
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
 
   return (
     <main className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-10 pt-[calc(1.5rem+env(safe-area-inset-top,0px))]">
@@ -76,7 +83,7 @@ function Pantalla() {
         <motion.section key={modo} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }}
           transition={{ type: 'spring', stiffness: 320, damping: 32 }} className="mt-5">
           {modo === 'ingresar' && (
-            <FormIngreso correo={correo} setCorreo={setCorreo} alError={fallo}
+            <FormIngreso correo={correo} setCorreo={setCorreo} alError={fallo} alOlvidar={() => ir('recuperar')}
               alEntrar={async (c, clave) => {
                 const r = await sesion.ingresar(c, clave)
                 if (r.tipo === 'elegir') { setElegibles({ contratos: r.contratos, token: r.tokenSeleccion }); ir('elegir') }
@@ -96,13 +103,18 @@ function Pantalla() {
               }} />
           )}
           {modo === 'activar' && (
-            <FormActivar correo={correo} setCorreo={setCorreo} alError={fallo} verDoc={setDoc} volver={() => ir('ingresar')}
+            <FormActivar correo={correo} setCorreo={setCorreo} alError={fallo} verDoc={setDoc} volver={() => ir('ingresar')} alOlvidar={() => ir('recuperar')}
               alActivar={async (c, clave) => {
                 await sesion.activar(c, clave)
                 const r = await sesion.ingresar(c, clave)
                 if (r.tipo === 'elegir') { setElegibles({ contratos: r.contratos, token: r.tokenSeleccion }); ir('elegir') }
               }} />
           )}
+          {modo === 'recuperar' && (
+            <FormRecuperar correo={correo} setCorreo={setCorreo} alError={fallo} volver={() => ir('ingresar')}
+              alPedir={async (c) => { await sesion.pedirClave(c); ir('recuperado') }} />
+          )}
+          {modo === 'recuperado' && <EnlaceClave correo={correo} volver={() => ir('ingresar')} otroCorreo={() => ir('recuperar')} />}
           {modo === 'enviado' && <Enviado correo={correo} volver={() => ir('ingresar')} />}
           {modo === 'elegir' && elegibles && (
             <Elegir contratos={elegibles.contratos} alElegir={async (id) => {
@@ -128,55 +140,9 @@ function seguro(ruta: string | null) {
 
 /* ------------------------------------------------------------------ */
 
-function Campo({ icono: I, etiqueta, children }: { icono: typeof Mail; etiqueta: string; children: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-1.5 block text-xs font-bold text-suave">{etiqueta}</span>
-      <span className="flex items-center gap-3 rounded-2xl border border-white bg-white px-4 shadow-tarjeta focus-within:border-cian focus-within:ring-4 focus-within:ring-cian/15" style={{ height: '3.25rem' }}>
-        <I size={18} className="shrink-0 text-suave" />
-        {children}
-      </span>
-    </label>
-  )
-}
-
-const claseInput = 'w-full min-w-0 bg-transparent text-[15px] font-semibold outline-none placeholder:font-medium placeholder:text-suave/60'
-
-function Clave({ valor, setValor, nueva }: { valor: string; setValor: (v: string) => void; nueva?: boolean }) {
-  const [ver, setVer] = useState(false)
-  return (
-    <Campo icono={Lock} etiqueta="Contraseña">
-      <input type={ver ? 'text' : 'password'} value={valor} onChange={(e) => setValor(e.target.value)} required minLength={nueva ? 8 : 1}
-        autoComplete={nueva ? 'new-password' : 'current-password'} placeholder={nueva ? 'Mínimo 8 caracteres' : 'Tu contraseña'} className={claseInput} />
-      <button type="button" onClick={() => setVer((v) => !v)} aria-label={ver ? 'Ocultar contraseña' : 'Mostrar contraseña'} className="text-suave">
-        {ver ? <EyeOff size={18} /> : <Eye size={18} />}
-      </button>
-    </Campo>
-  )
-}
-
-function useEnvio(alError: (e: unknown) => void) {
-  const [cargando, setCargando] = useState(false)
-  const enviar = (fn: () => Promise<void>) => async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (cargando) return
-    setCargando(true)
-    try { await fn() } catch (err) { alError(err) } finally { setCargando(false) }
-  }
-  return { cargando, enviar }
-}
-
-function BotonEnviar({ cargando, children }: { cargando: boolean; children: React.ReactNode }) {
-  return (
-    <Boton type="submit" brillo disabled={cargando} className="mt-2 w-full">
-      {cargando ? <Loader2 size={18} className="animate-spin" /> : null}{children}
-    </Boton>
-  )
-}
-
 interface Comun { correo: string; setCorreo: (v: string) => void; alError: (e: unknown) => void }
 
-function FormIngreso({ correo, setCorreo, alError, alEntrar }: Comun & { alEntrar: (c: string, clave: string) => Promise<void> }) {
+function FormIngreso({ correo, setCorreo, alError, alEntrar, alOlvidar }: Comun & { alEntrar: (c: string, clave: string) => Promise<void>; alOlvidar: () => void }) {
   const [clave, setClave] = useState('')
   const { cargando, enviar } = useEnvio(alError)
   return (
@@ -186,7 +152,46 @@ function FormIngreso({ correo, setCorreo, alError, alEntrar }: Comun & { alEntra
       </Campo>
       <Clave valor={clave} setValor={setClave} />
       <BotonEnviar cargando={cargando}>Ingresar</BotonEnviar>
+      <Olvido alTocar={alOlvidar} />
     </form>
+  )
+}
+
+const Olvido = ({ alTocar }: { alTocar: () => void }) => (
+  <button type="button" onClick={alTocar} className="mx-auto min-h-11 px-3 text-sm font-bold text-cian-700 underline-offset-4 hover:underline">¿Olvidaste tu contraseña?</button>
+)
+
+function FormRecuperar({ correo, setCorreo, alError, alPedir, volver }: Comun & { alPedir: (c: string) => Promise<void>; volver: () => void }) {
+  const { cargando, enviar } = useEnvio(alError)
+  return (
+    <>
+      <span className="grid h-14 w-14 place-items-center rounded-2xl bg-cian-50 text-cian-700"><KeyRound size={26} /></span>
+      <h1 className="mt-4 text-2xl font-extrabold tracking-[-0.02em]">Recupera tu contraseña</h1>
+      <p className="mt-1 text-[15px] text-suave">Escribe el correo de tu cuenta y te enviamos un enlace para crear una nueva.</p>
+      <form onSubmit={enviar(() => alPedir(correo))} className="mt-6 grid gap-4">
+        <Campo icono={Mail} etiqueta="Correo">
+          <input type="email" value={correo} onChange={(e) => setCorreo(e.target.value)} required autoComplete="email" placeholder="tu@negocio.com" className={claseInput} />
+        </Campo>
+        <BotonEnviar cargando={cargando}>Enviarme el enlace</BotonEnviar>
+        <button type="button" onClick={volver} className="min-h-11 text-sm font-bold text-tinta/70">Volver</button>
+      </form>
+    </>
+  )
+}
+
+/** Mismo mensaje exista o no la cuenta: no se revela qué correos están registrados. */
+function EnlaceClave({ correo, volver, otroCorreo }: { correo: string; volver: () => void; otroCorreo: () => void }) {
+  return (
+    <div className="rounded-xl3 border border-white bg-white p-7 text-center shadow-tarjeta">
+      <span className="mx-auto grid h-16 w-16 place-items-center rounded-[1.4rem] bg-cian-50 text-cian-700"><MailCheck size={30} /></span>
+      <h1 className="mt-5 text-2xl font-extrabold tracking-[-0.02em]">Revisa tu correo</h1>
+      <p className="mt-2 text-[15px] leading-relaxed text-suave">
+        Si <b className="break-words text-tinta">{correo}</b> tiene cuenta, te llega un enlace para crear tu contraseña nueva. Vence en 1 hora.
+      </p>
+      <p className="mt-2 text-[13px] text-suave">¿No lo ves? Mira en la carpeta de correo no deseado.</p>
+      <Boton variante="suave" className="mt-6 w-full" onClick={volver}>Volver a ingresar</Boton>
+      <button type="button" onClick={otroCorreo} className="mt-2 min-h-11 text-sm font-bold text-tinta/70">Usar otro correo</button>
+    </div>
   )
 }
 
@@ -204,19 +209,25 @@ function Aceptar({ valor, setValor, verDoc }: { valor: boolean; setValor: (v: bo
 
 const correoValido = (c: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.trim())
 
+/* Los mismos datos y valores que piden InOut y Magenta: la cuenta es una sola en Authoriza. */
+const DOCUMENTOS: [string, string][] = [['CC', 'Cédula de ciudadanía'], ['CE', 'Cédula de extranjería'], ['PP', 'Pasaporte']]
+const SEXOS: [string, string][] = [['F', 'Femenino'], ['M', 'Masculino'], ['O', 'Otro']]
+const ESTADOS_CIVILES: [string, string][] = [['S', 'Soltero(a)'], ['C', 'Casado(a)'], ['U', 'Unión libre'], ['D', 'Divorciado(a)'], ['V', 'Viudo(a)']]
+
 function FormRegistro({ correo, setCorreo, alError, alRegistrar, verDoc, existeCuenta, alCuentaExistente }: Comun & {
   verDoc: (k: LegalDocKey) => void
   existeCuenta: (correo: string) => Promise<boolean | null>
   alCuentaExistente: () => void
-  alRegistrar: (d: { email: string; password: string; firstName: string; firstSurname: string; phone: string; birthdate: string }) => Promise<void>
+  alRegistrar: (d: DatosRegistro) => Promise<void>
 }) {
-  const [d, setD] = useState({ firstName: '', firstSurname: '', phone: '', birthdate: '' })
+  const [d, setD] = useState({ firstName: '', secondName: '', firstSurname: '', secondSurname: '', documentType: 'CC', documentNumber: '', phone: '', birthdate: '', gender: '', civilStatus: '' })
   const [clave, setClave] = useState('')
   const [acepta, setAcepta] = useState(false)
   const [consultando, setConsultando] = useState(false)
   const consultado = useRef('')
   const { cargando, enviar } = useEnvio(alError)
   const cambiar = (k: keyof typeof d) => (e: React.ChangeEvent<HTMLInputElement>) => setD((x) => ({ ...x, [k]: e.target.value }))
+  const poner = (k: keyof typeof d) => (v: string) => setD((x) => ({ ...x, [k]: v }))
   const hoy = new Date()
   const max = new Date(hoy.getFullYear() - 18, hoy.getMonth(), hoy.getDate()).toISOString().slice(0, 10)
 
@@ -236,7 +247,16 @@ function FormRegistro({ correo, setCorreo, alError, alRegistrar, verDoc, existeC
     <form onSubmit={enviar(async () => {
       if (await revisarCorreo()) return
       if (d.birthdate > max) throw new Error('Debes ser mayor de 18 años para registrarte en Kotiza.')
-      await alRegistrar({ ...d, firstName: d.firstName.trim(), firstSurname: d.firstSurname.trim(), phone: d.phone.trim(), email: correo, password: clave })
+      // "1.144.123.456" y "1144123456" son el mismo documento
+      const documento = d.documentNumber.replace(/[\s.]/g, '').toUpperCase()
+      if (!(d.documentType === 'PP' ? /^[A-Z0-9-]{4,20}$/ : /^\d{4,15}$/).test(documento)) {
+        throw new Error(d.documentType === 'PP' ? 'Revisa el número de tu pasaporte: solo letras y números.' : 'Revisa el número de tu cédula: solo números.')
+      }
+      await alRegistrar({
+        ...d, documentNumber: documento, firstName: d.firstName.trim(), firstSurname: d.firstSurname.trim(),
+        secondName: d.secondName.trim() || undefined, secondSurname: d.secondSurname.trim() || undefined,
+        phone: d.phone.trim(), email: correo, password: clave,
+      })
     })} className="grid gap-4">
       <Campo icono={Mail} etiqueta="Correo">
         <input type="email" value={correo} onChange={(e) => setCorreo(e.target.value)} onBlur={() => { void revisarCorreo() }}
@@ -244,11 +264,19 @@ function FormRegistro({ correo, setCorreo, alError, alRegistrar, verDoc, existeC
         {consultando && <Loader2 size={18} className="shrink-0 animate-spin text-suave" aria-label="Revisando el correo" />}
       </Campo>
       <div className="grid grid-cols-2 gap-3">
-        <Campo icono={UserRound} etiqueta="Nombre"><input value={d.firstName} onChange={cambiar('firstName')} required autoComplete="given-name" placeholder="Ana" className={claseInput} /></Campo>
-        <Campo icono={UserRound} etiqueta="Apellido"><input value={d.firstSurname} onChange={cambiar('firstSurname')} required autoComplete="family-name" placeholder="Ruiz" className={claseInput} /></Campo>
+        <Campo icono={UserRound} etiqueta="Primer nombre"><input value={d.firstName} onChange={cambiar('firstName')} required autoComplete="given-name" placeholder="Ana" className={claseInput} /></Campo>
+        <Campo icono={UserRound} etiqueta="Segundo nombre"><input value={d.secondName} onChange={cambiar('secondName')} autoComplete="additional-name" placeholder="Opcional" className={claseInput} /></Campo>
+        <Campo icono={UserRound} etiqueta="Primer apellido"><input value={d.firstSurname} onChange={cambiar('firstSurname')} required autoComplete="family-name" placeholder="Ruiz" className={claseInput} /></Campo>
+        <Campo icono={UserRound} etiqueta="Segundo apellido"><input value={d.secondSurname} onChange={cambiar('secondSurname')} placeholder="Opcional" className={claseInput} /></Campo>
       </div>
+      <Lista etiqueta="Tipo de documento" valor={d.documentType} setValor={poner('documentType')} opciones={DOCUMENTOS} />
+      <Campo icono={IdCard} etiqueta="Número de documento"><input value={d.documentNumber} onChange={cambiar('documentNumber')} required maxLength={24} inputMode={d.documentType === 'PP' ? 'text' : 'numeric'} placeholder="1144123456" className={claseInput} /></Campo>
       <Campo icono={Phone} etiqueta="Celular"><input type="tel" inputMode="tel" value={d.phone} onChange={cambiar('phone')} required pattern="[0-9+ ]{7,15}" autoComplete="tel" placeholder="300 123 4567" className={claseInput} /></Campo>
       <Campo icono={CalendarDays} etiqueta="Fecha de nacimiento"><input type="date" value={d.birthdate} onChange={cambiar('birthdate')} required max={max} autoComplete="bday" className={claseInput} /></Campo>
+      <div className="grid grid-cols-2 gap-3">
+        <Lista etiqueta="Sexo" valor={d.gender} setValor={poner('gender')} opciones={SEXOS} />
+        <Lista etiqueta="Estado civil" valor={d.civilStatus} setValor={poner('civilStatus')} opciones={ESTADOS_CIVILES} />
+      </div>
       <Clave valor={clave} setValor={setClave} nueva />
       <Aceptar valor={acepta} setValor={setAcepta} verDoc={verDoc} />
       <BotonEnviar cargando={cargando}>Crear mi cuenta</BotonEnviar>
@@ -256,7 +284,8 @@ function FormRegistro({ correo, setCorreo, alError, alRegistrar, verDoc, existeC
   )
 }
 
-function FormActivar({ correo, setCorreo, alError, alActivar, verDoc, volver }: Comun & {
+function FormActivar({ correo, setCorreo, alError, alActivar, verDoc, volver, alOlvidar }: Comun & {
+  alOlvidar: () => void
   verDoc: (k: LegalDocKey) => void; volver: () => void; alActivar: (c: string, clave: string) => Promise<void>
 }) {
   const [clave, setClave] = useState('')
@@ -272,6 +301,7 @@ function FormActivar({ correo, setCorreo, alError, alActivar, verDoc, volver }: 
         <Clave valor={clave} setValor={setClave} />
         <Aceptar valor={acepta} setValor={setAcepta} verDoc={verDoc} />
         <BotonEnviar cargando={cargando}>Activar y entrar</BotonEnviar>
+        <Olvido alTocar={alOlvidar} />
         <button type="button" onClick={volver} className="text-sm font-bold text-tinta/70">Volver</button>
       </form>
     </>
