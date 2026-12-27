@@ -21,7 +21,7 @@ export type ResultadoIngreso =
   | { tipo: 'ok' }
   | { tipo: 'elegir'; contratos: ContratoElegible[]; tokenSeleccion: string }
 
-export type CodigoError = 'SIN_KOTIZA' | 'CUENTA_EXISTE' | 'SIN_VERIFICAR'
+export type CodigoError = 'SIN_KOTIZA' | 'CUENTA_EXISTE' | 'SIN_VERIFICAR' | 'ENLACE_VENCIDO'
 export class ErrorSesion extends Error {
   constructor(message: string, readonly codigo?: CodigoError) { super(message) }
 }
@@ -30,10 +30,19 @@ export interface DatosRegistro {
   email: string
   password: string
   firstName: string
+  secondName?: string
   firstSurname: string
+  secondSurname?: string
+  /** CC, CE o PP. El documento es único en CycloNet. */
+  documentType: string
+  documentNumber: string
   phone: string
   /** AAAA-MM-DD; Authoriza rechaza menores de 18 años. */
   birthdate: string
+  /** M, F u O */
+  gender: string
+  /** S, C, U, D o V */
+  civilStatus: string
 }
 
 interface Ctx {
@@ -49,6 +58,10 @@ interface Ctx {
   activar: (correo: string, clave: string) => Promise<string>
   /** ¿El correo ya tiene cuenta CycloNet en Authoriza? null si no se pudo consultar. */
   existeCuenta: (correo: string) => Promise<boolean | null>
+  /** Pide el enlace para crear una contraseña nueva (responde igual exista o no la cuenta) */
+  pedirClave: (correo: string) => Promise<void>
+  /** Fija la contraseña con el token del enlace; sirve para todas las apps CycloNet */
+  cambiarClave: (tokenEnlace: string, clave: string) => Promise<void>
   salir: () => void
 }
 
@@ -145,11 +158,19 @@ export function SesionProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
+  const pedirClave = useCallback(async (correo: string) => {
+    try { await pedir('/auth/forgot-password', { email: normal(correo), app: 'kotiza' }) } catch (e) { throw traducir(e, 'clave') }
+  }, [])
+
+  const cambiarClave = useCallback(async (tokenEnlace: string, clave: string) => {
+    try { await pedir('/auth/reset-password', { token: tokenEnlace, newPassword: clave }) } catch (e) { throw traducir(e, 'clave') }
+  }, [])
+
   const salir = useCallback(() => guardar(null), [guardar])
 
   const valor: Ctx = {
     listo, token, correo: carga?.email ?? '', cuentaId: carga?.sub ?? null, conectado: !!carga,
-    ingresar, completarIngreso, registrar, activar, existeCuenta, salir,
+    ingresar, completarIngreso, registrar, activar, existeCuenta, pedirClave, cambiarClave, salir,
   }
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>
 }
@@ -209,7 +230,7 @@ function mensajeDe(cuerpo: any): string {
 }
 
 /** Traduce las respuestas de Authoriza (algunas en inglés) a mensajes claros. */
-function traducir(e: unknown, accion: 'ingresar' | 'registrar' | 'activar'): ErrorSesion {
+function traducir(e: unknown, accion: 'ingresar' | 'registrar' | 'activar' | 'clave'): ErrorSesion {
   if (e instanceof ErrorSesion) return e
   if (!(e instanceof ErrorHttp)) return new ErrorSesion('Ocurrió un error inesperado. Intenta de nuevo.')
   if (e.estado === 0) return new ErrorSesion('No hay conexión con CycloNet. Revisa tu internet e intenta de nuevo.')
@@ -223,6 +244,7 @@ function traducir(e: unknown, accion: 'ingresar' | 'registrar' | 'activar'): Err
     if (msg.startsWith('This account type')) return new ErrorSesion('Este tipo de cuenta no puede ingresar a las aplicaciones.')
     return new ErrorSesion(msg && !/^[A-Z_]+$/.test(msg) ? msg : 'No pudimos iniciar tu sesión.')
   }
+  if (accion === 'clave' && /enlace no es válido/i.test(msg)) return new ErrorSesion(msg, 'ENLACE_VENCIDO')
   if (codigo === 'ACCOUNT_EXISTS') return new ErrorSesion(msg || 'Ese correo ya tiene una cuenta CycloNet.', 'CUENTA_EXISTE')
   if (e.estado >= 500) return new ErrorSesion('El servidor tuvo un problema. Intenta de nuevo en unos minutos.')
   return new ErrorSesion(msg || 'No se pudo completar la solicitud.')
