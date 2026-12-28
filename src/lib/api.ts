@@ -174,7 +174,11 @@ export type EstadoCita = 'pendiente' | 'confirmada' | 'cancelada' | 'atendida' |
 export interface Cita {
   id: string; clave: string; cotizacionId: string | null; inicio: string; fin: string
   cliente: { nombre: string; celular: string | null; correo: string | null }; servicios: string; nota: string | null
+  /** Dónde se hace el trabajo (servicios técnicos) */
+  direccion?: string | null
   estado: EstadoCita; vence: string | null; canceloCliente: boolean; creado: string
+  /** Su orden de trabajo en Magenta, si el negocio está conectado */
+  magenta?: { orden: string | null; pendiente: boolean }
 }
 export interface ConfigAgenda {
   activa: boolean
@@ -191,6 +195,8 @@ export interface AgendaNegocio {
   config: ConfigAgenda
   bloqueos: { id: string; inicio: string; fin: string; motivo: string | null }[]
 }
+/** Conexión con Magenta: 'lista' si la misma cuenta ya la usa */
+export interface EstadoMagenta { estado: 'no-aplica' | 'lista' | 'sin-cuenta' | 'sin-respuesta'; activa: boolean; nombre: string | null }
 export type AccionCita = { accion: 'confirmar' | 'cancelar' | 'atendida' | 'no-asistio' } | { accion: 'mover'; fecha: string; hora: string }
 export interface Horarios { duracion: number; dias: { fecha: string; horas: string[] }[] }
 export interface CitaPublica {
@@ -214,13 +220,15 @@ export const cuentaApi = {
 
   agenda: (t: string | null, id: string) => conToken<AgendaNegocio>(`/negocios/${id}/agenda`, t),
   guardarAgenda: (t: string | null, id: string, c: ConfigAgenda) => conToken<ConfigAgenda>(`/negocios/${id}/agenda`, t, { method: 'PUT', body: JSON.stringify(c) }),
+  magenta: (t: string | null, id: string) => conToken<EstadoMagenta>(`/negocios/${id}/magenta`, t),
+  conectarMagenta: (t: string | null, id: string, activa: boolean) => conToken<EstadoMagenta>(`/negocios/${id}/magenta`, t, { method: 'PUT', body: JSON.stringify({ activa }) }),
   bloquear: (t: string | null, id: string, b: { desde: { fecha: string; hora: string }; hasta: { fecha: string; hora: string }; motivo: string | null }) =>
     conToken<AgendaNegocio['bloqueos'][number]>(`/negocios/${id}/bloqueos`, t, { method: 'POST', body: JSON.stringify(b) }),
   desbloquear: (t: string | null, id: string, bid: string) => conToken<null>(`/negocios/${id}/bloqueos/${bid}`, t, { method: 'DELETE' }),
   citas: (t: string | null, id: string, desde: string, hasta: string) => conToken<Cita[]>(`/negocios/${id}/citas?desde=${desde}&hasta=${hasta}`, t),
   crearCita: (t: string | null, id: string, c: {
     fecha: string; hora: string; minutos: number; cliente: { nombre: string; celular: string | null; correo: string | null }
-    servicios: string; nota: string | null; cotizacionId: string | null; forzar: boolean
+    direccion: string | null; servicios: string; nota: string | null; cotizacionId: string | null; forzar: boolean
   }) => conToken<Cita>(`/negocios/${id}/citas`, t, { method: 'POST', body: JSON.stringify(c) }),
   cambiarCita: (t: string | null, id: string, cid: string, a: AccionCita & { forzar: boolean }) =>
     conToken<Cita>(`/negocios/${id}/citas/${cid}`, t, { method: 'PATCH', body: JSON.stringify(a) }),
@@ -246,12 +254,14 @@ export interface CotizadorPublico {
   recibe: boolean
   /** El cliente puede pedir cita al terminar */
   agenda?: boolean
+  /** El negocio va hasta donde el cliente: con la cita hace falta la dirección */
+  pideDireccion?: boolean
 }
 export interface EnvioCotizacion {
   cliente: { nombre: string; celular: string | null }
   items: LineaCotizacion[]; ajustes: { nombre: string; valor: string }[]
   total: number; rango: [number, number]; nota: string | null; acepta: true
-  cita?: { fecha: string; hora: string; servicios: ServicioElegido[]; correo: string | null } | null
+  cita?: { fecha: string; hora: string; servicios: ServicioElegido[]; correo: string | null; direccion?: string | null } | null
 }
 /** Id de la opción (código o "paquete:categoría") y su cantidad */
 export interface ServicioElegido { id: string; cantidad: number }

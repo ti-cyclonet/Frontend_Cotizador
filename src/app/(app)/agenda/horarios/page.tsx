@@ -2,7 +2,6 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { motion } from 'framer-motion'
 import { ArrowLeft, CalendarClock, Clock, Copy, Plus, Sparkles, Timer, X } from 'lucide-react'
 import { api, cuentaApi, type ConfigAgenda } from '@/lib/api'
 import { duracionBonita, useAgenda } from '@/lib/agenda'
@@ -13,6 +12,8 @@ import { cn } from '@/lib/formato'
 import { claseBoton } from '@/components/ui/Boton'
 import { Cabecera, Vacio } from '@/components/app/Cabecera'
 import { useAviso } from '@/components/app/Aviso'
+import { ConexionMagenta } from '@/components/agenda/ConexionMagenta'
+import { Interruptor } from '@/components/ui/Interruptor'
 
 // Primero el lunes, como en el calendario de acá
 const DIAS: [string, string][] = [['1', 'Lunes'], ['2', 'Martes'], ['3', 'Miércoles'], ['4', 'Jueves'], ['5', 'Viernes'], ['6', 'Sábado'], ['0', 'Domingo']]
@@ -85,6 +86,8 @@ export default function PaginaHorarios() {
           </div>
           <Interruptor etiqueta="Avisarme por correo" activo={c.avisos} alCambiar={() => poner({ avisos: !c.avisos })} />
         </section>
+
+        {b.sector === 'mantenimiento' && !bloqueado && <ConexionMagenta negocioId={b.id} />}
 
         <section className="rounded-xl3 border border-white bg-white p-5 shadow-tarjeta">
           <h2 className="flex items-center gap-2 text-base font-extrabold"><Clock size={18} className="text-cian-700" /> Días y horas de atención</h2>
@@ -166,15 +169,6 @@ export default function PaginaHorarios() {
         </button>
       </div>
     </>
-  )
-}
-
-function Interruptor({ etiqueta, activo, bloqueado, alCambiar }: { etiqueta: string; activo: boolean; bloqueado?: boolean; alCambiar: () => void }) {
-  return (
-    <button type="button" role="switch" aria-checked={activo} aria-label={etiqueta} disabled={bloqueado} onClick={alCambiar}
-      className={cn('relative h-8 w-14 shrink-0 rounded-full transition-colors disabled:opacity-40', activo ? 'bg-cian' : 'bg-linea')}>
-      <motion.span layout transition={{ type: 'spring', stiffness: 500, damping: 34 }} className={cn('absolute top-1 h-6 w-6 rounded-full bg-white shadow-tarjeta', activo ? 'right-1' : 'left-1')} />
-    </button>
   )
 }
 
