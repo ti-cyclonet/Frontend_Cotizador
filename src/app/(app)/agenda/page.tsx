@@ -246,7 +246,7 @@ function Detalle({ cita, negocio, alCambiar }: { cita: Cita; negocio: string; al
         <p className="flex gap-2.5 font-bold"><CalendarDays size={17} className="mt-0.5 shrink-0 text-cian-700" /> <span className="first-letter:uppercase">{cuando(c.inicio)}</span></p>
         <p className="flex gap-2.5"><Clock size={17} className="mt-0.5 shrink-0 text-cian-700" /> {duracionBonita((+new Date(c.fin) - +new Date(c.inicio)) / 60_000)}</p>
         {c.servicios && <p className="flex gap-2.5"><Check size={17} className="mt-0.5 shrink-0 text-cian-700" /> <span className="min-w-0">{c.servicios}</span></p>}
-        {c.nota && <p><b>Nota:</b> {c.nota}</p>}
+        {c.nota && <p className="whitespace-pre-line"><b>Nota:</b> {c.nota}</p>}
       </div>
       {c.estado === 'pendiente' && c.vence && <p className="mt-3 text-[13px] text-suave">Le apartamos la hora hasta el {cuando(c.vence)} Si no respondes, se libera.</p>}
       {c.estado === 'vencida' && <p className="mt-3 text-[13px] text-suave">No alcanzaste a responder y la hora se liberó. Todavía la puedes confirmar.</p>}

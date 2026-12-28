@@ -1,7 +1,8 @@
 import {
   Activity, AirVent, Apple, ArrowUpDown, Bike, Brain, Car, Cctv, Code2, Droplets, Factory, FlaskConical, HardHat, HeartPulse,
   Laptop, PaintRoller, PartyPopper, Refrigerator, Scale, ScanLine, Scissors, SlidersHorizontal, Smartphone, Smile, Sparkles,
-  Stethoscope, Syringe, WashingMachine, Wrench, Zap, Tv, Wifi, Truck, SprayCan, Sun, Waves, Bug, Trees, Sofa, Circle, type LucideProps,
+  Stethoscope, Syringe, WashingMachine, Wrench, Zap, Tv, Wifi, Truck, SprayCan, Sun, Waves, Bug, Trees, Sofa, Circle,
+  Armchair, Cake, Camera, ClipboardList, Disc3, Flower2, Gift, Landmark, Music, Presentation, Users, UtensilsCrossed, Wine, type LucideProps,
 } from 'lucide-react'
 
 /** Íconos que el catálogo nombra por texto (campo "icono"). */
@@ -9,6 +10,7 @@ const MAPA = {
   Activity, AirVent, Apple, ArrowUpDown, Bike, Brain, Car, Cctv, Code2, Droplets, Factory, FlaskConical, HardHat, HeartPulse,
   Laptop, PaintRoller, PartyPopper, Refrigerator, Scale, ScanLine, Scissors, SlidersHorizontal, Smartphone, Smile, Sparkles,
   Stethoscope, Syringe, WashingMachine, Wrench, Zap, Tv, Wifi, Truck, SprayCan, Sun, Waves, Bug, Trees, Sofa,
+  Armchair, Cake, Camera, ClipboardList, Disc3, Flower2, Gift, Landmark, Music, Presentation, Users, UtensilsCrossed, Wine,
 } as const
 
 export function Icono({ nombre, ...p }: { nombre: string } & LucideProps) {

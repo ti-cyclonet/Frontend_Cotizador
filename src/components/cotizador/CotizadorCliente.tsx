@@ -3,8 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, CalendarDays, Check, CircleCheck, Clock, Download, Hand, House, Info, MapPin, Minus, Plus, Search, Send, ShieldCheck } from 'lucide-react'
 import { ErrorApi, type CotizadorPublico, type EnvioCotizacion, type Horarios, type RespuestaEnvio, type ServicioElegido } from '@/lib/api'
-import { cuando, diaLargo, enlaceCita, horaBonita } from '@/lib/agenda'
-import { armarModelo, calcular, enlaceWhatsapp, mensajeWhatsapp, MINIMO_DESCUENTO, numeroWhatsapp, paraEnviar, seleccionVacia, type Seleccion } from '@/lib/cotizar'
+import { cuando, diaLargo, enlaceCita, horaBonita, hoyCo } from '@/lib/agenda'
+import { armarModelo, calcular, enlaceWhatsapp, esPorPersona, MAXIMO_CANTIDAD, mensajeWhatsapp, MINIMO_DESCUENTO, numeroWhatsapp, paraEnviar, seleccionVacia, type Opcion, type Seleccion } from '@/lib/cotizar'
 import { textoSobre } from '@/lib/colores'
 import { cn, correoValido, dinero, dineroCorto } from '@/lib/formato'
 import { Icono } from '@/components/ui/Icono'
@@ -39,6 +39,10 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
   const [busqueda, setBusqueda] = useState('')
   const [cliente, setCliente] = useState({ nombre: '', celular: '', correo: '', nota: '' })
   const [acepta, setAcepta] = useState(false)
+  /** Solo en eventos: para cuándo y para cuántas personas */
+  const [evento, setEvento] = useState({ fecha: '', personas: 0 })
+  const [faltanPersonas, setFaltanPersonas] = useState(false)
+  const campoPersonas = useRef<HTMLInputElement>(null)
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
@@ -77,12 +81,21 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
   const elegidos: ServicioElegido[] = Object.entries(sel.items).filter(([id, n]) => modelo.opciones[id] && n > 0).map(([id, cantidad]) => ({ id, cantidad }))
   const totalOpciones = Object.keys(modelo.opciones).length
 
-  const cambiar = (id: string, d: number) => setSel((s) => {
-    const n = Math.max(0, Math.min(99, (s.items[id] ?? 0) + d))
+  const esEvento = datos.sector === 'eventos'
+  const poner = (id: string, cantidad: number) => setSel((s) => {
+    const n = Math.max(0, Math.min(MAXIMO_CANTIDAD, cantidad))
     const items = { ...s.items }
     if (n) items[id] = n; else delete items[id]
     return { ...s, items }
   })
+  /** Lo que se cobra por persona arranca con los invitados que ya dijo */
+  const alternarOpcion = (o: Opcion) => poner(o.id, sel.items[o.id] ? 0 : esEvento && esPorPersona(o) ? evento.personas || 1 : 1)
+  const ponerPersonas = (personas: number) => {
+    setEvento((e) => ({ ...e, personas }))
+    if (!personas) return
+    setFaltanPersonas(false)
+    setSel((s) => ({ ...s, items: Object.fromEntries(Object.entries(s.items).map(([id, n]) => [id, modelo.opciones[id] && esPorPersona(modelo.opciones[id]) ? personas : n])) }))
+  }
   const alternar = (id: string) => setSel((s) => ({ ...s, si: s.si.includes(id) ? s.si.filter((x) => x !== id) : [...s.si, id] }))
 
   const q = busqueda.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -92,6 +105,13 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
     .filter((g) => g.opciones.length)
 
   const siguiente = () => {
+    // Sin los invitados, un menú por persona saldría al precio de uno solo
+    if (paso === 'servicios' && esEvento && !evento.personas && Object.keys(sel.items).some((id) => modelo.opciones[id] && esPorPersona(modelo.opciones[id]))) {
+      setFaltanPersonas(true)
+      campoPersonas.current?.focus()
+      campoPersonas.current?.scrollIntoView({ block: 'center' })
+      return
+    }
     if (paso === 'servicios') setPaso(modelo.preguntas.length ? 'preguntas' : 'resultado')
     else if (paso === 'preguntas') setPaso('resultado')
     else if (paso === 'resultado' && sinCanal) void guardarPrecio()
@@ -106,7 +126,10 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
   }
 
   const textoCita = momento ? `${diaLargo(momento.fecha)} a las ${horaBonita(momento.hora)}` : null
-  const mensaje = mensajeWhatsapp(datos.nombre, r, cliente, textoCita ? { cuando: textoCita, enlace: cita ? enlaceCita(cita.clave) : null, apartada: !sinCupo } : null)
+  // La fecha y los invitados viajan en la nota: le llegan al negocio en la cotización y por WhatsApp
+  const datosEvento = esEvento ? [evento.fecha && `Evento: ${fechaEvento(evento.fecha)}`, evento.personas && `Personas: ${evento.personas}`].filter(Boolean).join(' · ') : ''
+  const conEvento = { ...cliente, nota: [datosEvento, cliente.nota.trim()].filter(Boolean).join('\n') }
+  const mensaje = mensajeWhatsapp(datos.nombre, r, conEvento, textoCita ? { cuando: textoCita, enlace: cita ? enlaceCita(cita.clave) : null, apartada: !sinCupo } : null)
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault()
@@ -115,7 +138,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
     if (modo === 'vista' || !alEnviar) { setPaso('enviado'); return }
     setEnviando(true)
     try {
-      const res = await alEnviar({ ...paraEnviar(r, cliente), ...(momento ? { cita: { ...momento, servicios: elegidos, correo: cliente.correo.trim() || null } } : {}) })
+      const res = await alEnviar({ ...paraEnviar(r, conEvento), ...(momento ? { cita: { ...momento, servicios: elegidos, correo: cliente.correo.trim() || null } } : {}) })
       setCita(res.cita ?? null)
       setGuardada(res.guardada)
       setPaso('enviado')
@@ -207,6 +230,27 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                 <h2 className="text-xl font-extrabold">¿Qué necesitas?</h2>
                 <p className="mt-1 text-sm text-suave">Elige uno o varios. Puedes cambiar la cantidad.</p>
 
+                {esEvento && (
+                  <div className={cn('mt-4 rounded-2xl border bg-white p-4', faltanPersonas ? 'border-chispa' : 'border-linea')}>
+                    <div className="grid grid-cols-2 gap-3">
+                      <label className="block min-w-0">
+                        <span className="text-xs font-bold text-suave">Fecha del evento</span>
+                        <input type="date" value={evento.fecha} min={hoyCo()} onChange={(e) => setEvento((x) => ({ ...x, fecha: e.target.value }))}
+                          className="mt-1.5 h-11 w-full min-w-0 rounded-xl border border-linea bg-white px-3 text-[15px] font-semibold outline-none focus:border-tinta/30" />
+                      </label>
+                      <label className="block min-w-0">
+                        <span className="text-xs font-bold text-suave">¿Cuántas personas?</span>
+                        <input ref={campoPersonas} type="text" inputMode="numeric" placeholder="Ej. 80" value={evento.personas || ''} aria-invalid={faltanPersonas}
+                          onChange={(e) => ponerPersonas(Math.min(MAXIMO_CANTIDAD, Number(e.target.value.replace(/\D/g, '').slice(0, 4))))}
+                          className="numeros mt-1.5 h-11 w-full min-w-0 rounded-xl border border-linea bg-white px-3 text-[15px] font-semibold outline-none focus:border-tinta/30" />
+                      </label>
+                    </div>
+                    {faltanPersonas
+                      ? <p role="alert" className="mt-2.5 text-[13px] font-semibold text-chispa-600">Dinos cuántas personas van para calcular el precio.</p>
+                      : <p className="mt-2.5 text-[13px] text-suave">Si aún no tienes la fecha, déjala en blanco.</p>}
+                  </div>
+                )}
+
                 {totalOpciones > 8 && (
                   <label className="mt-4 flex h-11 items-center gap-2 rounded-2xl border border-linea bg-white px-3.5 focus-within:border-tinta/30">
                     <Search size={17} className="text-suave" />
@@ -246,7 +290,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                               initial={quieto ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}
                               transition={{ delay: Math.min(i, 8) * 0.045, type: 'spring', stiffness: 340, damping: 28 }}
                               whileTap={quieto ? undefined : { scale: 0.985 }}>
-                              <button type="button" onClick={() => cambiar(o.id, n ? -n : 1)} className="flex w-full items-start gap-3 text-left" aria-pressed={n > 0}>
+                              <button type="button" onClick={() => alternarOpcion(o)} className="flex w-full items-start gap-3 text-left" aria-pressed={n > 0}>
                                 <motion.span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 transition-colors"
                                   style={n ? { background: acento, borderColor: acento, color: textoSobre(acento) } : { borderColor: '#D6DFEA' }}
                                   animate={quieto ? undefined : { scale: n ? [1, 1.3, 1] : 1 }} transition={{ duration: 0.35 }}>
@@ -274,13 +318,9 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                                     transition={{ type: 'spring', stiffness: 380, damping: 32 }}>
                                     <div className="mt-3 flex items-center justify-end gap-2 border-t border-linea/70 pt-3">
                                       <span className="mr-auto text-xs font-semibold text-suave">Cantidad</span>
-                                      <motion.button type="button" whileTap={{ scale: 0.85 }} onClick={() => cambiar(o.id, -1)} aria-label="Menos" className="grid h-8 w-8 place-items-center rounded-full border border-linea bg-white"><Minus size={15} /></motion.button>
-                                      <span className="numeros relative grid h-7 w-7 place-items-center overflow-hidden text-[15px] font-extrabold">
-                                        <AnimatePresence mode="popLayout" initial={false}>
-                                          <motion.span key={n} initial={{ y: -14, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 14, opacity: 0 }} transition={{ duration: 0.18 }}>{n}</motion.span>
-                                        </AnimatePresence>
-                                      </span>
-                                      <motion.button type="button" whileTap={{ scale: 0.85 }} onClick={() => cambiar(o.id, 1)} aria-label="Más" className="grid h-8 w-8 place-items-center rounded-full border border-linea bg-white"><Plus size={15} /></motion.button>
+                                      <motion.button type="button" whileTap={{ scale: 0.85 }} onClick={() => poner(o.id, n - 1)} aria-label="Menos" className="grid h-8 w-8 place-items-center rounded-full border border-linea bg-white"><Minus size={15} /></motion.button>
+                                      <Cantidad n={n} de={o.nombre} alCambiar={(v) => poner(o.id, v)} />
+                                      <motion.button type="button" whileTap={{ scale: 0.85 }} onClick={() => poner(o.id, n + 1)} aria-label="Más" className="grid h-8 w-8 place-items-center rounded-full border border-linea bg-white"><Plus size={15} /></motion.button>
                                     </div>
                                   </motion.div>
                                 )}
@@ -375,7 +415,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                     <motion.button type="button" onClick={() => setPaso('cita')} variants={APARECER} whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}
                       className="flex items-center gap-3 rounded-2xl p-3.5 text-left shadow-tarjeta" style={{ background: `${acento}14`, boxShadow: `0 0 0 2px ${acento}` }}>
                       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl" style={{ background: acento, color: textoSobre(acento) }}><CalendarDays size={18} /></span>
-                      <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Pedir una cita</span><span className="block text-[13px] text-suave">Eliges día y hora, y {nombre} te la confirma.</span></span>
+                      <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Pedir una cita</span><span className="block text-[13px] text-suave">{esEvento ? `Para hablar de tu evento con ${nombre}.` : `Eliges día y hora, y ${nombre} te la confirma.`}</span></span>
                       <ArrowRight size={17} className="shrink-0 opacity-50" />
                     </motion.button>
                   )}
@@ -432,7 +472,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                   className={cn(botonPrincipal, 'mx-auto mt-6 max-w-sm')} style={{ background: principal, color: sobrePrincipal }}>
                   Volver a ver mi precio
                 </button>
-                <button type="button" onClick={() => { setSel(seleccionVacia()); setPaso('servicios') }}
+                <button type="button" onClick={() => { setSel(seleccionVacia()); setEvento({ fecha: '', personas: 0 }); setPaso('servicios') }}
                   className="mx-auto mt-4 block text-sm font-bold text-suave underline-offset-4 hover:underline">
                   Hacer otra cotización
                 </button>
@@ -457,7 +497,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                   )}
                   <label className="block">
                     <span className="text-xs font-bold uppercase tracking-[0.12em] text-suave">Algo más que deba saber (opcional)</span>
-                    <textarea value={cliente.nota} onChange={(e) => setCliente((c) => ({ ...c, nota: e.target.value }))} maxLength={500} rows={3}
+                    <textarea value={cliente.nota} onChange={(e) => setCliente((c) => ({ ...c, nota: e.target.value }))} maxLength={esEvento ? 430 : 500} rows={3}
                       className="mt-1.5 w-full resize-none rounded-2xl border border-linea bg-white px-4 py-3 text-[15px] outline-none focus:border-tinta/30" />
                   </label>
                   <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-white p-3.5 text-[13px] leading-snug text-tinta/80">
@@ -516,7 +556,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                     <Download size={18} /> {guardando ? 'Preparando…' : 'Guardar el precio'}
                   </button>
                 )}
-                <button type="button" onClick={() => { setSel(seleccionVacia()); setAcepta(false); setMomento(null); setCita(null); setPaso('servicios') }}
+                <button type="button" onClick={() => { setSel(seleccionVacia()); setAcepta(false); setMomento(null); setCita(null); setEvento({ fecha: '', personas: 0 }); setPaso('servicios') }}
                   className="mx-auto mt-4 block text-sm font-bold text-suave underline-offset-4 hover:underline">
                   Hacer otra cotización
                 </button>
@@ -562,6 +602,19 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
 
       {datos.marcaKotiza && <HechoConKotiza />}
     </div>
+  )
+}
+
+const fechaEvento = (iso: string) => new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`))
+
+/** La cantidad también se puede escribir: nadie llega a 120 tocando "Más". */
+function Cantidad({ n, de, alCambiar }: { n: number; de: string; alCambiar: (n: number) => void }) {
+  const [texto, setTexto] = useState(String(n))
+  useEffect(() => setTexto(String(n)), [n])
+  return (
+    <input type="text" inputMode="numeric" value={texto} aria-label={`Cantidad de ${de}`} onFocus={(e) => e.target.select()} onBlur={() => setTexto(String(n))}
+      onChange={(e) => { const t = e.target.value.replace(/\D/g, '').slice(0, 4); setTexto(t); if (Number(t)) alCambiar(Number(t)) }}
+      className="numeros h-8 w-14 rounded-xl border border-linea bg-white text-center text-[15px] font-extrabold outline-none focus:border-tinta/40" />
   )
 }
 

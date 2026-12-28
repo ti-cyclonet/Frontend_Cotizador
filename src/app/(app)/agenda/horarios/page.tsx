@@ -134,19 +134,29 @@ export default function PaginaHorarios() {
           </Regla>
         </section>
 
-        <section className="rounded-xl3 border border-white bg-white p-5 shadow-tarjeta">
-          <h2 className="flex items-center gap-2 text-base font-extrabold"><Timer size={18} className="text-cian-700" /> Cuánto dura cada servicio</h2>
-          <p className="mt-1 text-[13px] text-suave">En minutos. Con esto calculamos cuánto apartar en tu agenda.</p>
-          <ul className="mt-3 divide-y divide-linea/70">
-            {servicios.map((u) => (
-              <li key={u.codigo} className="flex items-center gap-3 py-2.5">
-                <span className="min-w-0 flex-1 text-sm font-semibold">{u.nombre}</span>
-                <Minutos etiqueta={`Minutos de ${u.nombre}`} valor={c.duraciones[u.codigo] ?? u.duracionMin ?? c.duracionBase} alCambiar={(n) => poner({ duraciones: { ...c.duraciones, [u.codigo]: n } })} />
-              </li>
-            ))}
-            {!unidades && <li className="h-12 animate-pulse" />}
-          </ul>
-        </section>
+        {b.sector === 'eventos' ? (
+          <section className="flex items-center gap-4 rounded-xl3 border border-white bg-white p-5 shadow-tarjeta">
+            <div className="min-w-0 flex-1">
+              <h2 className="flex items-center gap-2 text-base font-extrabold"><Timer size={18} className="text-cian-700" /> Cuánto dura la cita</h2>
+              <p className="mt-1 text-[13px] text-suave">En minutos. Es la reunión para hablar del evento, no el evento.</p>
+            </div>
+            <Minutos etiqueta="Minutos de la cita" valor={c.duracionBase} alCambiar={(n) => poner({ duracionBase: n })} />
+          </section>
+        ) : (
+          <section className="rounded-xl3 border border-white bg-white p-5 shadow-tarjeta">
+            <h2 className="flex items-center gap-2 text-base font-extrabold"><Timer size={18} className="text-cian-700" /> Cuánto dura cada servicio</h2>
+            <p className="mt-1 text-[13px] text-suave">En minutos. Con esto calculamos cuánto apartar en tu agenda.</p>
+            <ul className="mt-3 divide-y divide-linea/70">
+              {servicios.map((u) => (
+                <li key={u.codigo} className="flex items-center gap-3 py-2.5">
+                  <span className="min-w-0 flex-1 text-sm font-semibold">{u.nombre}</span>
+                  <Minutos etiqueta={`Minutos de ${u.nombre}`} valor={c.duraciones[u.codigo] ?? u.duracionMin ?? c.duracionBase} alCambiar={(n) => poner({ duraciones: { ...c.duraciones, [u.codigo]: n } })} />
+                </li>
+              ))}
+              {!unidades && <li className="h-12 animate-pulse" />}
+            </ul>
+          </section>
+        )}
 
         {falla && <p role="alert" className="rounded-2xl bg-chispa-50 px-4 py-3 text-sm font-semibold text-chispa-600">{falla}</p>}
         {c.activa && !hayDias && <p className="rounded-2xl bg-chispa-50 px-4 py-3 text-sm font-semibold text-chispa-600">Marca al menos un día de atención para recibir citas.</p>}
