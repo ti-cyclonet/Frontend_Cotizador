@@ -134,7 +134,7 @@ export default function Cotizaciones() {
                 <span className="numeros font-extrabold">{dinero(abierta.rango[0])} – {dinero(abierta.rango[1])}</span>
               </li>
             </ul>
-            {abierta.nota && <p className="mt-3 rounded-2xl bg-fondo px-4 py-3 text-sm"><b>Nota:</b> {abierta.nota}</p>}
+            {abierta.nota && <p className="mt-3 whitespace-pre-line rounded-2xl bg-fondo px-4 py-3 text-sm"><b>Nota:</b> {abierta.nota}</p>}
 
             <div className="mt-5 grid gap-2">
               {abierta.cita && abierta.cita.estado !== 'cancelada' ? (
