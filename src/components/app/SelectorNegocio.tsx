@@ -9,7 +9,7 @@ import { cn } from '@/lib/formato'
 import { Hoja } from '@/components/ui/Hoja'
 import { LogoNegocio } from './LogoNegocio'
 
-const SECTOR: Record<string, string> = { salud: 'Salud', mantenimiento: 'Mantenimiento' }
+const SECTOR: Record<string, string> = { salud: 'Salud', mantenimiento: 'Mantenimiento', eventos: 'Eventos' }
 
 /** Cambiar de cotizador (negocio o sede) o crear uno nuevo, según el plan. */
 export function SelectorNegocio({ abierto, alCerrar }: { abierto: boolean; alCerrar: () => void }) {

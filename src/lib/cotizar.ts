@@ -7,6 +7,8 @@
  *   juntan en una sola opción "todo incluido" por categoría.
  * - RECARGO positivo: una pregunta de sí o no ("¿Lo necesitas a domicilio?").
  * - RECARGO negativo (descuento): se aplica solo desde 3 servicios.
+ * - En eventos lo que se cobra "por persona" toma el número de invitados, y se
+ *   cuentan servicios distintos (100 sillas son un servicio, no 100).
  *
  * Total = (subtotal + recargos fijos) × (1 + recargos en %). El cliente ve
  * un rango aproximado; el negocio confirma el precio final por chat.
@@ -38,12 +40,17 @@ export interface Modelo {
   opciones: Record<string, Opcion>
   preguntas: Pregunta[]
   descuentos: Pregunta[]
+  /** Cuenta servicios distintos y no cantidades (eventos) */
+  porServicio: boolean
 }
 
 /** Desde cuántos servicios aplica un descuento por volumen. */
 export const MINIMO_DESCUENTO = 3
+/** Tope por servicio; el mismo del servidor (MAX_CANTIDAD). */
+export const MAXIMO_CANTIDAD = 5000
+export const esPorPersona = (o: Pick<Opcion, 'unidad'>) => o.unidad === 'por persona'
 
-export function armarModelo(c: Pick<CotizadorPublico, 'categorias' | 'unidades'>): Modelo {
+export function armarModelo(c: Pick<CotizadorPublico, 'categorias' | 'unidades' | 'sector'>): Modelo {
   const orden = (slug: string) => { const i = c.categorias.findIndex((x) => x.slug === slug); return i < 0 ? 99 : i }
   const catDe = (slug: string): Categoria => c.categorias.find((x) => x.slug === slug) ?? { slug, nombre: 'Otros', descripcion: '', icono: 'Circle' }
 
@@ -75,6 +82,7 @@ export function armarModelo(c: Pick<CotizadorPublico, 'categorias' | 'unidades'>
     opciones: Object.fromEntries(opciones.map((o) => [o.id, o])),
     preguntas: recargos.filter((u) => u.precio > 0).map(aPregunta),
     descuentos: recargos.filter((u) => u.precio < 0).map(aPregunta),
+    porServicio: c.sector === 'eventos',
   }
 }
 
@@ -103,7 +111,7 @@ export function calcular(m: Modelo, s: Seleccion): Resultado {
     .filter(([id, n]) => m.opciones[id] && n > 0)
     .map(([id, cantidad]) => { const o = m.opciones[id]; return { nombre: o.nombre, cantidad, precio: o.precio, total: o.precio * cantidad } })
   const subtotal = lineas.reduce((t, l) => t + l.total, 0)
-  const cantidad = lineas.reduce((t, l) => t + l.cantidad, 0)
+  const cantidad = m.porServicio ? lineas.length : lineas.reduce((t, l) => t + l.cantidad, 0)
 
   const activas = [
     ...m.preguntas.filter((p) => s.si.includes(p.id)),
@@ -153,11 +161,11 @@ export const enlaceWhatsapp = (numero: string, texto: string) => `https://wa.me/
 export function paraEnviar(r: Resultado, cliente: { nombre: string; celular: string; nota: string }): EnvioCotizacion {
   return {
     cliente: { nombre: cliente.nombre.trim(), celular: cliente.celular.trim() || null },
-    items: r.lineas.map((l) => ({ nombre: l.nombre.slice(0, 120), cantidad: Math.min(99, l.cantidad), precio: Math.round(l.precio) })),
+    items: r.lineas.map((l) => ({ nombre: l.nombre.slice(0, 120), cantidad: Math.min(MAXIMO_CANTIDAD, l.cantidad), precio: Math.round(l.precio) })),
     ajustes: r.ajustes.map((a) => ({ nombre: a.nombre.slice(0, 120), valor: a.valor.slice(0, 40) })),
     total: Math.round(r.total),
     rango: r.rango,
-    nota: cliente.nota.trim() || null,
+    nota: cliente.nota.trim().slice(0, 500) || null,
     acepta: true,
   }
 }
