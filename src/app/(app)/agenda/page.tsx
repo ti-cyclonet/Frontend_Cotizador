@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Ban, CalendarClock, CalendarDays, CalendarPlus, Check, ChevronLeft, ChevronRight, Clock, MessageCircle, Settings2, Sparkles, Trash2, UserX, X } from 'lucide-react'
+import { Ban, CalendarClock, CalendarDays, CalendarPlus, Check, ChevronLeft, ChevronRight, Clock, MapPin, MessageCircle, Settings2, Sparkles, Trash2, UserX, Wrench, X } from 'lucide-react'
 import { cuentaApi, ErrorApi, type AccionCita, type AgendaNegocio, type Cita } from '@/lib/api'
 import { cuando, diaCorto, diaLargo, diaSemana, duracionBonita, ESTADO_CITA, fechaDe, horaBonita, horaDe, hoyCo, lunesDe, mensajeCita, nombreCorto, numeroDia, sumarDias, useAgenda, useCitas } from '@/lib/agenda'
 import { useBorrador } from '@/lib/borrador'
@@ -246,6 +246,9 @@ function Detalle({ cita, negocio, alCambiar }: { cita: Cita; negocio: string; al
         <p className="flex gap-2.5 font-bold"><CalendarDays size={17} className="mt-0.5 shrink-0 text-cian-700" /> <span className="first-letter:uppercase">{cuando(c.inicio)}</span></p>
         <p className="flex gap-2.5"><Clock size={17} className="mt-0.5 shrink-0 text-cian-700" /> {duracionBonita((+new Date(c.fin) - +new Date(c.inicio)) / 60_000)}</p>
         {c.servicios && <p className="flex gap-2.5"><Check size={17} className="mt-0.5 shrink-0 text-cian-700" /> <span className="min-w-0">{c.servicios}</span></p>}
+        {c.direccion && <p className="flex gap-2.5"><MapPin size={17} className="mt-0.5 shrink-0 text-cian-700" /> <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([c.direccion, b.ciudad].filter(Boolean).join(', '))}`} target="_blank" rel="noopener noreferrer" className="min-w-0 break-words font-semibold underline decoration-linea underline-offset-4">{c.direccion}</a></p>}
+        {c.magenta?.orden ? <p className="flex gap-2.5"><Wrench size={17} className="mt-0.5 shrink-0 text-cian-700" /> <span>Orden <b className="numeros">{c.magenta.orden}</b> en Magenta</span></p>
+          : c.magenta?.pendiente && c.estado === 'confirmada' && <p className="flex gap-2.5"><Wrench size={17} className="mt-0.5 shrink-0 text-cian-700" /> Creando la orden en Magenta</p>}
         {c.nota && <p className="whitespace-pre-line"><b>Nota:</b> {c.nota}</p>}
       </div>
       {c.estado === 'pendiente' && c.vence && <p className="mt-3 text-[13px] text-suave">Le apartamos la hora hasta el {cuando(c.vence)} Si no respondes, se libera.</p>}
@@ -295,7 +298,7 @@ function Detalle({ cita, negocio, alCambiar }: { cita: Cita; negocio: string; al
 function NuevaCita({ previo, dia, minutos, negocio, alGuardar }: { previo: Prellenado; dia: string; minutos: number; negocio: string; alGuardar: (c: Cita) => void }) {
   const { borrador: b } = useBorrador()
   const { token } = useSesion()
-  const [d, setD] = useState({ ...previo, fecha: dia, hora: '09:00', minutos, nota: '' })
+  const [d, setD] = useState({ ...previo, fecha: dia, hora: '09:00', minutos, direccion: '', nota: '' })
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [choque, setChoque] = useState<string | null>(null)
@@ -307,7 +310,7 @@ function NuevaCita({ previo, dia, minutos, negocio, alGuardar }: { previo: Prell
     try {
       const c = await cuentaApi.crearCita(token, b.id, {
         fecha: d.fecha, hora: d.hora, minutos: d.minutos, cliente: { nombre: d.nombre.trim(), celular: d.celular.trim() || null, correo: d.correo.trim() || null },
-        servicios: d.servicios.trim(), nota: d.nota.trim() || null, cotizacionId: d.cotizacionId, forzar,
+        direccion: d.direccion.trim() || null, servicios: d.servicios.trim(), nota: d.nota.trim() || null, cotizacionId: d.cotizacionId, forzar,
       })
       setHecha(c)
       alGuardar(c)
@@ -344,6 +347,7 @@ function NuevaCita({ previo, dia, minutos, negocio, alGuardar }: { previo: Prell
         <select value={d.minutos} onChange={(e) => poner({ minutos: Number(e.target.value) })} className={ENTRADA}>{opciones.map((m) => <option key={m} value={m}>{duracionBonita(m)}</option>)}</select>
       </label>
       <Entrada etiqueta="Servicio" valor={d.servicios} max={500} alCambiar={(servicios) => poner({ servicios })} />
+      {b.sector === 'mantenimiento' && <Entrada etiqueta="Dirección (opcional)" valor={d.direccion} max={200} alCambiar={(direccion) => poner({ direccion })} />}
       <Entrada etiqueta="Nota (opcional)" valor={d.nota} max={500} alCambiar={(nota) => poner({ nota })} />
       {error && <p role="alert" className="rounded-2xl bg-chispa-50 px-4 py-3 text-sm font-semibold text-chispa-600">{error}</p>}
       {choque && <Choque texto={choque} ocupado={ocupado} insistir={() => guardar(true)} />}
