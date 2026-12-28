@@ -37,7 +37,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
   const [sel, setSel] = useState<Seleccion>(seleccionVacia)
   const [filtro, setFiltro] = useState<string | null>(null)
   const [busqueda, setBusqueda] = useState('')
-  const [cliente, setCliente] = useState({ nombre: '', celular: '', correo: '', nota: '' })
+  const [cliente, setCliente] = useState({ nombre: '', celular: '', correo: '', direccion: '', nota: '' })
   const [acepta, setAcepta] = useState(false)
   /** Solo en eventos: para cuándo y para cuántas personas */
   const [evento, setEvento] = useState({ fecha: '', personas: 0 })
@@ -49,6 +49,9 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
   /** Hora que eligió; null = solo envía la cotización */
   const [momento, setMomento] = useState<Momento | null>(null)
   const correoMal = !!momento && !!cliente.correo.trim() && !correoValido(cliente.correo)
+  /** El técnico va hasta donde el cliente: con la cita se pide la dirección */
+  const conDireccion = !!momento && datos.sector === 'mantenimiento'
+  const faltaDireccion = conDireccion && !!datos.pideDireccion && cliente.direccion.trim().length < 5
   const [cita, setCita] = useState<RespuestaEnvio['cita'] | null>(null)
   /** Lo que respondió el servidor al enviar; null = aún no se envía */
   const [guardada, setGuardada] = useState<boolean | null>(null)
@@ -133,12 +136,12 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault()
-    if (cliente.nombre.trim().length < 2 || !celularValido(cliente.celular) || correoMal || !acepta) return
+    if (cliente.nombre.trim().length < 2 || !celularValido(cliente.celular) || correoMal || faltaDireccion || !acepta) return
     setError(null)
     if (modo === 'vista' || !alEnviar) { setPaso('enviado'); return }
     setEnviando(true)
     try {
-      const res = await alEnviar({ ...paraEnviar(r, conEvento), ...(momento ? { cita: { ...momento, servicios: elegidos, correo: cliente.correo.trim() || null } } : {}) })
+      const res = await alEnviar({ ...paraEnviar(r, conEvento), ...(momento ? { cita: { ...momento, servicios: elegidos, correo: cliente.correo.trim() || null, direccion: (conDireccion && cliente.direccion.trim()) || null } } : {}) })
       setCita(res.cita ?? null)
       setGuardada(res.guardada)
       setPaso('enviado')
@@ -489,6 +492,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                 <div className="mt-5 grid gap-3">
                   <Campo etiqueta="Tu nombre" valor={cliente.nombre} alCambiar={(nombre) => setCliente((c) => ({ ...c, nombre }))} max={80} auto="name" requerido />
                   <Campo etiqueta="Tu celular o WhatsApp" valor={cliente.celular} alCambiar={(celular) => setCliente((c) => ({ ...c, celular }))} max={20} auto="tel" tipo="tel" requerido />
+                  {conDireccion && <Campo etiqueta={datos.pideDireccion ? 'Dirección del servicio' : 'Dirección, si vamos hasta allá (opcional)'} valor={cliente.direccion} alCambiar={(direccion) => setCliente((c) => ({ ...c, direccion }))} max={200} auto="street-address" requerido={datos.pideDireccion} />}
                   {momento && (
                     <div>
                       <Campo etiqueta="Tu correo (opcional)" valor={cliente.correo} alCambiar={(correo) => setCliente((c) => ({ ...c, correo }))} max={120} auto="email" tipo="email" />
@@ -506,7 +510,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                   </label>
                   {error && <p role="alert" className="rounded-2xl bg-chispa-50 px-4 py-3 text-sm font-semibold text-chispa-600">{error}</p>}
                 </div>
-                <button type="button" onClick={() => { setCliente({ nombre: '', celular: '', correo: '', nota: '' }); setAcepta(false); setMomento(null); setPaso('cerrado') }}
+                <button type="button" onClick={() => { setCliente({ nombre: '', celular: '', correo: '', direccion: '', nota: '' }); setAcepta(false); setMomento(null); setPaso('cerrado') }}
                   className="mx-auto mt-5 block text-sm font-bold text-suave underline-offset-4 hover:underline">
                   Cancelar, no enviar nada
                 </button>
@@ -583,7 +587,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
               </div>
             )}
             {paso === 'contacto' ? (
-              <button type="submit" form="contacto" disabled={cliente.nombre.trim().length < 2 || !celularValido(cliente.celular) || correoMal || !acepta || enviando}
+              <button type="submit" form="contacto" disabled={cliente.nombre.trim().length < 2 || !celularValido(cliente.celular) || correoMal || faltaDireccion || !acepta || enviando}
                 className={cn(botonPrincipal, 'flex-1')} style={{ background: principal, color: sobrePrincipal }}>
                 {enviando ? 'Enviando…' : sinCupo ? 'Continuar' : modo === 'vista' ? 'Enviar (prueba)' : momento ? 'Pedir mi cita' : 'Enviar mi solicitud'} <Send size={17} />
               </button>
