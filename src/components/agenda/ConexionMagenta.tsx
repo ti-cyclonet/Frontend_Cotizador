@@ -7,7 +7,8 @@ import { Interruptor } from '@/components/ui/Interruptor'
 import { useAviso } from '@/components/app/Aviso'
 
 /**
- * Las citas confirmadas se vuelven órdenes de trabajo en Magenta. Solo aparece
+ * Las citas confirmadas se vuelven órdenes de trabajo en Magenta, y los cambios
+ * van y vuelven. Solo aparece
  * si la misma cuenta ya usa Magenta (o si está conectada y hay que poder apagarla).
  */
 export function ConexionMagenta({ negocioId }: { negocioId: string }) {
@@ -42,8 +43,8 @@ export function ConexionMagenta({ negocioId }: { negocioId: string }) {
           <h2 className="flex items-center gap-2 text-base font-extrabold"><Wrench size={18} className="shrink-0 text-cian-700" /> Conectar con Magenta</h2>
           <p className="mt-0.5 text-[13px] leading-snug text-suave">
             {m.activa
-              ? <>Cada cita que confirmas crea una orden de trabajo en Magenta{m.nombre ? <>, en la cuenta <b className="break-words">{m.nombre}</b></> : null}. Tus clientes deben escribir su dirección.</>
-              : 'Cada cita que confirmes creará la orden de trabajo, con el cliente, la dirección, los servicios y el precio.'}
+              ? <>Cada cita que confirmas crea una orden de trabajo en Magenta{m.nombre ? <>, en la cuenta <b className="break-words">{m.nombre}</b></> : null}. Lo que cambies en una app se actualiza en la otra, y las horas con órdenes no se ofrecen. Tus clientes deben escribir su dirección.</>
+              : 'Cada cita que confirmes creará la orden de trabajo, con el cliente, la dirección, los servicios y el precio. Lo que cambies en una app se actualiza en la otra.'}
           </p>
           {m.activa && m.estado === 'sin-respuesta' && <p className="mt-1.5 text-[13px] font-semibold text-chispa-600">Magenta no responde ahora. Tus citas se envían solas cuando vuelva.</p>}
           {m.activa && m.estado === 'sin-cuenta' && <p className="mt-1.5 text-[13px] font-semibold text-chispa-600">No encontramos tu cuenta en Magenta, así que no se están creando órdenes.</p>}

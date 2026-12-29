@@ -1,6 +1,6 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
-import { cuentaApi, type AgendaNegocio, type Cita, type EstadoCita } from './api'
+import { cuentaApi, type AgendaNegocio, type OcupadaMagenta, type Cita, type EstadoCita } from './api'
 import { useBorrador } from './borrador'
 import { useSesion } from './sesion'
 
@@ -96,6 +96,25 @@ export function useCitas(desde: string, hasta: string) {
   useEffect(() => alVolverALaApp(recargar), [recargar])
 
   return { lista, error, recargar, pendientes: (lista ?? []).filter((c) => c.estado === 'pendiente') }
+}
+
+/** Órdenes de Magenta que ocupan la agenda en ese rango. Si no se pueden consultar, la agenda sigue igual. */
+export function useOcupadasMagenta(desde: string, hasta: string, conectada: boolean) {
+  const { borrador: b } = useBorrador()
+  const { token } = useSesion()
+  const [lista, setLista] = useState<OcupadaMagenta[]>([])
+  const [vez, setVez] = useState(0)
+
+  useEffect(() => {
+    setLista([])
+    if (!conectada || !token) return
+    let vivo = true
+    cuentaApi.ocupadasMagenta(token, b.id, desde, hasta).then((l) => { if (vivo) setLista(l) }, () => {})
+    return () => { vivo = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [b.id, !!token, desde, hasta, conectada, vez])
+  useEffect(() => alVolverALaApp(() => setVez((v) => v + 1)), [])
+  return lista
 }
 
 /** Horarios y bloqueos del negocio activo. */

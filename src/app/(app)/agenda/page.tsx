@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Ban, CalendarClock, CalendarDays, CalendarPlus, Check, ChevronLeft, ChevronRight, Clock, MapPin, MessageCircle, Settings2, Sparkles, Trash2, UserX, Wrench, X } from 'lucide-react'
 import { cuentaApi, ErrorApi, type AccionCita, type AgendaNegocio, type Cita } from '@/lib/api'
-import { cuando, diaCorto, diaLargo, diaSemana, duracionBonita, ESTADO_CITA, fechaDe, horaBonita, horaDe, hoyCo, lunesDe, mensajeCita, nombreCorto, numeroDia, sumarDias, useAgenda, useCitas } from '@/lib/agenda'
+import { cuando, diaCorto, diaLargo, diaSemana, duracionBonita, ESTADO_CITA, fechaDe, horaBonita, horaDe, hoyCo, lunesDe, mensajeCita, nombreCorto, numeroDia, sumarDias, useAgenda, useCitas, useOcupadasMagenta } from '@/lib/agenda'
 import { useBorrador } from '@/lib/borrador'
 import { useCotizaciones } from '@/lib/cotizaciones'
 import { enlaceWhatsapp, numeroWhatsapp } from '@/lib/cotizar'
@@ -27,6 +27,7 @@ export default function PaginaAgenda() {
   const lunes = lunesDe(dia)
   const semana = Array.from({ length: 7 }, (_, i) => sumarDias(lunes, i))
   const { lista, error, recargar, pendientes } = useCitas(lunes, semana[6])
+  const ocupadas = useOcupadasMagenta(lunes, semana[6], !!agenda?.magenta)
   const [abierta, setAbierta] = useState<Cita | null>(null)
   const [nueva, setNueva] = useState<Prellenado | null>(null)
   const [bloquear, setBloquear] = useState(false)
@@ -124,13 +125,15 @@ export default function PaginaAgenda() {
           : mostrar.map((f) => {
             const citas = del(f)
             const bloqueos = (agenda?.bloqueos ?? []).filter((x) => fechaDe(x.inicio) <= f && fechaDe(new Date(x.fin).getTime() - 1) >= f)
-            if (porSemana && !citas.length && !bloqueos.length) return null
+            const ordenes = ocupadas.filter((x) => fechaDe(x.inicio) <= f && fechaDe(new Date(x.fin).getTime() - 1) >= f)
+            if (porSemana && !citas.length && !bloqueos.length && !ordenes.length) return null
             return (
               <section key={f}>
                 <h2 className="mb-2 px-1 text-sm font-extrabold first-letter:uppercase">{f === hoyCo() ? `Hoy, ${diaLargo(f)}` : diaLargo(f)}</h2>
                 {bloqueos.map((x) => <p key={x.id} className="mb-2 flex items-center gap-2 rounded-2xl bg-white/70 px-4 py-2.5 text-[13px] font-semibold text-suave"><Ban size={14} className="shrink-0" /> {textoBloqueo(x, f)}</p>)}
+                {ordenes.map((x) => <p key={x.orden} className="mb-2 flex items-center gap-2 rounded-2xl bg-white/70 px-4 py-2.5 text-[13px] font-semibold text-suave"><Wrench size={14} className="shrink-0" /> <span className="min-w-0 break-words">{rato(x, f, 'Ocupado')} · Orden {x.orden} de Magenta</span></p>)}
                 {citas.length ? <ul className="grid grid-cols-1 gap-2">{citas.map((c) => <Tarjeta key={c.id} c={c} alAbrir={() => setAbierta(c)} />)}</ul>
-                  : !bloqueos.length && <p className="rounded-xl2 bg-white/70 px-4 py-6 text-center text-sm text-suave">{agenda?.config.activa && !agenda.config.dias[diaSemana(f)]?.length ? 'Este día no atiendes.' : 'Sin citas este día.'}</p>}
+                  : !bloqueos.length && !ordenes.length && <p className="rounded-xl2 bg-white/70 px-4 py-6 text-center text-sm text-suave">{agenda?.config.activa && !agenda.config.dias[diaSemana(f)]?.length ? 'Este día no atiendes.' : 'Sin citas este día.'}</p>}
               </section>
             )
           })}
@@ -154,11 +157,16 @@ const Falla = ({ texto, reintentar }: { texto: string; reintentar: () => void })
   <p className="mb-4 rounded-2xl bg-chispa-50 px-4 py-3 text-sm font-semibold text-chispa-600">{texto} <button type="button" onClick={reintentar} className="underline">Reintentar</button></p>
 )
 
-function textoBloqueo(x: AgendaNegocio['bloqueos'][number], f: string) {
+/** 'Bloqueado de 8:00 a. m. a 9:00 a. m.', solo la parte que cae en ese día. */
+function rato(x: { inicio: string; fin: string }, f: string, palabra: string) {
   const desde = fechaDe(x.inicio) < f ? '00:00' : horaDe(x.inicio)
   const hasta = fechaDe(x.fin) > f ? '24:00' : horaDe(x.fin)
-  const rato = desde === '00:00' && hasta === '24:00' ? 'Todo el día bloqueado' : `Bloqueado de ${horaBonita(desde)} a ${hasta === '24:00' ? 'medianoche' : horaBonita(hasta)}`
-  return x.motivo ? `${rato} · ${x.motivo}` : rato
+  return desde === '00:00' && hasta === '24:00' ? `Todo el día ${palabra.toLowerCase()}` : `${palabra} de ${horaBonita(desde)} a ${hasta === '24:00' ? 'medianoche' : horaBonita(hasta)}`
+}
+
+function textoBloqueo(x: AgendaNegocio['bloqueos'][number], f: string) {
+  const r = rato(x, f, 'Bloqueado')
+  return x.motivo ? `${r} · ${x.motivo}` : r
 }
 
 function Chip({ c }: { c: Cita }) {
