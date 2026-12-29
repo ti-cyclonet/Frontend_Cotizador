@@ -7,6 +7,8 @@ import { useCarga } from '@/lib/useCarga'
 import { cn, dinero, precioUnidad } from '@/lib/formato'
 import { Icono } from '@/components/ui/Icono'
 import { Hoja } from '@/components/ui/Hoja'
+import { FotoServicio } from '@/components/app/FotoServicio'
+import type { FotosNegocio } from '@/lib/fotos'
 import { Encabezado } from './Encabezado'
 import { Esqueleto, ErrorCarga } from './Esqueleto'
 import { EditorPrecio } from './EditorPrecio'
@@ -15,7 +17,9 @@ export const claveEspecialidades = (e: string[]) => [...e].sort().join(',')
 
 const normal = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
-export function PasoUnidades({ sector, especialidades, unidades, precargadoPara, alCambiar, ciudad, modo = 'asistente' }: {
+export function PasoUnidades({ sector, especialidades, unidades, precargadoPara, alCambiar, ciudad, modo = 'asistente', fotos }: {
+  /** Para ponerle foto a cada servicio que ofrece */
+  fotos?: FotosNegocio | null
   /** asistente: armar por primera vez · gestion: sumar o quitar servicios · precios: solo los del catálogo, para ajustar su precio */
   modo?: 'asistente' | 'gestion' | 'precios'
   sector: string
@@ -201,6 +205,7 @@ export function PasoUnidades({ sector, especialidades, unidades, precargadoPara,
                               <Pencil size={13} className="text-suave transition-transform group-hover:rotate-[-12deg]" />
                             </motion.button>
                           </div>
+                          {fotos && u.tipo === 'SERVICIO' && (on || fotos.fotos[u.codigo]) && <FotoServicio codigo={u.codigo} nombre={u.nombre} f={fotos} />}
                         </li>
                       )
                     })}

@@ -1,13 +1,14 @@
 'use client'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { ArrowLeft, ArrowRight, CalendarDays, Check, CircleCheck, Clock, Download, Hand, House, Info, MapPin, Minus, Plus, Search, Send, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarDays, Check, CircleCheck, Clock, Download, Hand, House, Info, MapPin, Maximize2, Minus, Plus, Search, Send, ShieldCheck } from 'lucide-react'
 import { ErrorApi, type CotizadorPublico, type EnvioCotizacion, type Horarios, type RespuestaEnvio, type ServicioElegido } from '@/lib/api'
 import { cuando, diaLargo, enlaceCita, horaBonita, hoyCo } from '@/lib/agenda'
 import { armarModelo, calcular, cantidadPara, enlaceWhatsapp, esPorNoche, esPorPersona, MAXIMO_CANTIDAD, mensajeWhatsapp, MINIMO_DESCUENTO, MINIMO_GRUPO, numeroWhatsapp, paraEnviar, seleccionVacia, type Asistentes, type Opcion, type Seleccion } from '@/lib/cotizar'
 import { textoSobre } from '@/lib/colores'
 import { cn, correoValido, dinero, dineroCorto } from '@/lib/formato'
 import { Icono } from '@/components/ui/Icono'
+import { Hoja } from '@/components/ui/Hoja'
 import { Contador } from '@/components/ui/Contador'
 import { SelectorHora, type Momento } from '@/components/agenda/SelectorHora'
 
@@ -35,6 +36,8 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
   const presentacion = datos.presentacion?.activa ? datos.presentacion : null
   const [paso, setPaso] = useState<Paso>(presentacion ? 'portada' : 'servicios')
   const [sel, setSel] = useState<Seleccion>(seleccionVacia)
+  /** Servicio cuya foto se está viendo en grande */
+  const [ampliada, setAmpliada] = useState<Opcion | null>(null)
   const [filtro, setFiltro] = useState<string | null>(null)
   const [busqueda, setBusqueda] = useState('')
   const [cliente, setCliente] = useState({ nombre: '', celular: '', correo: '', direccion: '', nota: '' })
@@ -305,7 +308,15 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                               initial={quieto ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}
                               transition={{ delay: Math.min(i, 8) * 0.045, type: 'spring', stiffness: 340, damping: 28 }}
                               whileTap={quieto ? undefined : { scale: 0.985 }}>
-                              <button type="button" onClick={() => alternarOpcion(o)} className="flex w-full items-start gap-3 text-left" aria-pressed={n > 0}>
+                              <div className="flex items-start gap-3">
+                              {o.foto && (
+                                <button type="button" onClick={() => setAmpliada(o)} aria-label={`Ver la foto de ${o.nombre}`} className="relative shrink-0 overflow-hidden rounded-xl bg-fondo">
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img src={o.foto.mini} alt="" loading="lazy" width={96} height={72} className="h-[72px] w-24 object-cover" onError={(e) => { e.currentTarget.parentElement!.style.display = 'none' }} />
+                                  <span className="absolute bottom-1 right-1 grid h-5 w-5 place-items-center rounded-full bg-black/45 text-white"><Maximize2 size={11} /></span>
+                                </button>
+                              )}
+                              <button type="button" onClick={() => alternarOpcion(o)} className="flex min-w-0 flex-1 items-start gap-3 text-left" aria-pressed={n > 0}>
                                 <motion.span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 transition-colors"
                                   style={n ? { background: acento, borderColor: acento, color: textoSobre(acento) } : { borderColor: '#D6DFEA' }}
                                   animate={quieto ? undefined : { scale: n ? [1, 1.3, 1] : 1 }} transition={{ duration: 0.35 }}>
@@ -321,12 +332,17 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                                 <span className="min-w-0 flex-1">
                                   <span className="block text-[15px] font-bold leading-snug">{o.nombre}</span>
                                   <span className="mt-0.5 block text-[13px] leading-snug text-suave">{o.resumen}</span>
+                                  {/* Con foto queda menos ancho: el precio va debajo */}
+                                  {o.foto && <span className="mt-1 block text-[11px] text-suave"><b className="numeros text-sm font-extrabold text-tinta">{dineroCorto(o.precio)}</b> {o.unidad}</span>}
                                 </span>
-                                <span className="shrink-0 text-right">
-                                  <span className="numeros block text-sm font-extrabold">{dineroCorto(o.precio)}</span>
-                                  <span className="block text-[11px] text-suave">{o.unidad}</span>
-                                </span>
+                                {!o.foto && (
+                                  <span className="shrink-0 text-right">
+                                    <span className="numeros block text-sm font-extrabold">{dineroCorto(o.precio)}</span>
+                                    <span className="block text-[11px] text-suave">{o.unidad}</span>
+                                  </span>
+                                )}
                               </button>
+                              </div>
                               <AnimatePresence initial={false}>
                                 {n > 0 && (
                                   <motion.div className="overflow-hidden" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
@@ -620,6 +636,21 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
           </div>
         </div>
       )}
+
+      <Hoja abierta={!!ampliada} alCerrar={() => setAmpliada(null)} titulo={ampliada ? `Foto de ${ampliada.nombre}` : 'Foto'}>
+        {ampliada?.foto && (
+          <div className="pb-3">
+            <h2 className="pr-10 text-lg font-extrabold leading-snug">{ampliada.nombre}</h2>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={ampliada.foto.grande} alt={ampliada.nombre} className="mt-4 aspect-[4/3] w-full rounded-2xl bg-fondo bg-cover object-cover" style={{ backgroundImage: `url("${ampliada.foto.mini}")` }} />
+            <p className="mt-3 text-sm leading-snug text-suave">{ampliada.resumen}</p>
+            <p className="mt-1 text-sm text-suave"><b className="numeros text-lg font-extrabold text-tinta">{dinero(ampliada.precio)}</b> {ampliada.unidad}</p>
+            <button type="button" onClick={() => { alternarOpcion(ampliada); setAmpliada(null) }} className={cn(botonPrincipal, 'mt-4')} style={{ background: principal, color: sobrePrincipal }}>
+              {sel.items[ampliada.id] ? 'Quitar' : <><Check size={18} /> Elegir</>}
+            </button>
+          </div>
+        )}
+      </Hoja>
 
       {datos.rnt && <Rnt n={datos.rnt} />}
       {datos.marcaKotiza && <HechoConKotiza />}

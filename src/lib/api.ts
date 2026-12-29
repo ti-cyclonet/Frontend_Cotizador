@@ -216,6 +216,10 @@ export const cuentaApi = {
   negocios: (t: string | null) => conToken<NegocioApi[]>('/negocios', t),
   guardar: (t: string | null, id: string, d: DatosNegocioApi) => conToken<NegocioApi>(`/negocios/${id}`, t, { method: 'PUT', body: JSON.stringify(d) }),
   borrar: (t: string | null, id: string) => conToken<null>(`/negocios/${id}`, t, { method: 'DELETE' }),
+  fotos: (t: string | null, id: string) => conToken<{ fotos: Record<string, string>; tope: number }>(`/negocios/${id}/fotos`, t),
+  ponerFoto: (t: string | null, id: string, codigo: string, f: { foto: string; mini: string }) =>
+    conToken<{ version: string }>(`/negocios/${id}/fotos/${encodeURIComponent(codigo)}`, t, { method: 'PUT', body: JSON.stringify(f) }),
+  quitarFoto: (t: string | null, id: string, codigo: string) => conToken<null>(`/negocios/${id}/fotos/${encodeURIComponent(codigo)}`, t, { method: 'DELETE' }),
   cotizaciones: (t: string | null, id: string) => conToken<Cotizacion[]>(`/negocios/${id}/cotizaciones`, t),
   estado: (t: string | null, id: string, cid: string, estado: EstadoCotizacion) =>
     conToken<Cotizacion>(`/negocios/${id}/cotizaciones/${cid}`, t, { method: 'PATCH', body: JSON.stringify({ estado }) }),
@@ -241,6 +245,8 @@ export const cuentaApi = {
 export interface UnidadPublica {
   codigo: string; nombre: string; resumen: string; unidad: string
   tipo: TipoUnidad; modo: ModoPrecio; categoria: string; precio: number
+  /** Versión de su foto, si tiene */
+  foto?: string
 }
 export interface CotizadorPublico {
   slug: string | null
