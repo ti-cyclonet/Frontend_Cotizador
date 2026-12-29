@@ -196,7 +196,11 @@ export interface AgendaNegocio {
   disponible: boolean
   config: ConfigAgenda
   bloqueos: { id: string; inicio: string; fin: string; motivo: string | null }[]
+  /** Conectada con Magenta: sus órdenes también ocupan la agenda */
+  magenta?: boolean
 }
+/** Hora ocupada por una orden de Magenta que no viene de una cita de este negocio */
+export interface OcupadaMagenta { inicio: string; fin: string; orden: string }
 /** Conexión con Magenta: 'lista' si la misma cuenta ya la usa */
 export interface EstadoMagenta { estado: 'no-aplica' | 'lista' | 'sin-cuenta' | 'sin-respuesta'; activa: boolean; nombre: string | null }
 export type AccionCita = { accion: 'confirmar' | 'cancelar' | 'atendida' | 'no-asistio' } | { accion: 'mover'; fecha: string; hora: string }
@@ -227,6 +231,7 @@ export const cuentaApi = {
   agenda: (t: string | null, id: string) => conToken<AgendaNegocio>(`/negocios/${id}/agenda`, t),
   guardarAgenda: (t: string | null, id: string, c: ConfigAgenda) => conToken<ConfigAgenda>(`/negocios/${id}/agenda`, t, { method: 'PUT', body: JSON.stringify(c) }),
   magenta: (t: string | null, id: string) => conToken<EstadoMagenta>(`/negocios/${id}/magenta`, t),
+  ocupadasMagenta: (t: string | null, id: string, desde: string, hasta: string) => conToken<OcupadaMagenta[]>(`/negocios/${id}/magenta/ocupadas?desde=${desde}&hasta=${hasta}`, t),
   conectarMagenta: (t: string | null, id: string, activa: boolean) => conToken<EstadoMagenta>(`/negocios/${id}/magenta`, t, { method: 'PUT', body: JSON.stringify({ activa }) }),
   bloquear: (t: string | null, id: string, b: { desde: { fecha: string; hora: string }; hasta: { fecha: string; hora: string }; motivo: string | null }) =>
     conToken<AgendaNegocio['bloqueos'][number]>(`/negocios/${id}/bloqueos`, t, { method: 'POST', body: JSON.stringify(b) }),
