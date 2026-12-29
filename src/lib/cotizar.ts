@@ -17,6 +17,7 @@
  */
 import type { Categoria, CotizadorPublico, EnvioCotizacion, UnidadPublica } from './api'
 import { dinero } from './formato'
+import { urlFoto } from './fotos'
 
 export interface Opcion {
   id: string
@@ -25,6 +26,8 @@ export interface Opcion {
   unidad: string
   categoria: string
   precio: number
+  /** Direcciones de su foto, si el negocio le puso una */
+  foto?: { mini: string; grande: string }
   /** Si es un paquete de componentes, sus partes */
   partes?: { nombre: string; precio: number }[]
 }
@@ -66,14 +69,14 @@ export interface Asistentes { personas: number; noches: number; ninos: number }
 export const cantidadPara = (o: Pick<Opcion, 'unidad'>, a: Asistentes) =>
   Math.min(MAXIMO_CANTIDAD, (esPorPersona(o) ? a.personas || 1 : 1) * (esPorNoche(o) ? a.noches || 1 : 1))
 
-export function armarModelo(c: Pick<CotizadorPublico, 'categorias' | 'unidades' | 'sector'>): Modelo {
+export function armarModelo(c: Pick<CotizadorPublico, 'categorias' | 'unidades' | 'sector' | 'slug'>): Modelo {
   const orden = (slug: string) => { const i = c.categorias.findIndex((x) => x.slug === slug); return i < 0 ? 99 : i }
   const catDe = (slug: string): Categoria => c.categorias.find((x) => x.slug === slug) ?? { slug, nombre: 'Otros', descripcion: '', icono: 'Circle' }
 
   const opciones: Opcion[] = []
   const componentes = new Map<string, UnidadPublica[]>()
   for (const u of c.unidades) {
-    if (u.tipo === 'SERVICIO') opciones.push({ id: u.codigo, nombre: u.nombre, resumen: u.resumen, unidad: u.unidad, categoria: u.categoria, precio: u.precio })
+    if (u.tipo === 'SERVICIO') opciones.push({ id: u.codigo, nombre: u.nombre, resumen: u.resumen, unidad: u.unidad, categoria: u.categoria, precio: u.precio, foto: c.slug && u.foto ? { mini: urlFoto(c.slug, u.codigo, u.foto, true), grande: urlFoto(c.slug, u.codigo, u.foto) } : undefined })
     else if (u.tipo === 'COMPONENTE') componentes.set(u.categoria, [...(componentes.get(u.categoria) ?? []), u])
   }
   for (const [cat, partes] of componentes) {

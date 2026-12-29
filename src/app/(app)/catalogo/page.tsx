@@ -1,9 +1,10 @@
 'use client'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
-import { LayoutGrid, Plus } from 'lucide-react'
+import { Camera, LayoutGrid, Plus } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useBorrador } from '@/lib/borrador'
+import { useFotos } from '@/lib/fotos'
 import { useCarga } from '@/lib/useCarga'
 import { cn } from '@/lib/formato'
 import { claseBoton } from '@/components/ui/Boton'
@@ -13,6 +14,7 @@ import { PasoUnidades } from '@/components/empezar/PasoUnidades'
 
 export default function Catalogo() {
   const { borrador: b, listo, actualizar } = useBorrador()
+  const fotos = useFotos(b)
   const { datos: sector } = useCarga(b.sector ? (s) => api.sector(b.sector!, s) : null, `sector-${b.sector}`)
   if (!listo) return null
 
@@ -51,8 +53,19 @@ export default function Catalogo() {
         })}
       </div>
 
+      {fotos && (
+        <div className="mb-4 flex items-start gap-3 rounded-xl2 border border-white bg-white p-4 shadow-tarjeta">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-cian-50 text-cian-700"><Camera size={19} /></span>
+          <p className="min-w-0 flex-1 text-[13px] leading-snug text-suave">
+            <b className="block text-sm text-tinta">Muestra tus servicios con fotos <span className="numeros font-semibold text-suave">· {Object.keys(fotos.fotos).length} de {fotos.tope}</span></b>
+            Usa fotos reales de lo que ofreces. Si sale alguien, pídele permiso antes de publicarla.
+          </p>
+        </div>
+      )}
+
       <PasoUnidades
         modo="gestion"
+        fotos={fotos}
         sector={b.sector}
         ciudad={b.ciudad || undefined}
         especialidades={b.especialidades}
