@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, CalendarDays, Check, CircleCheck, Clock, Download, Hand, House, Info, MapPin, Minus, Plus, Search, Send, ShieldCheck } from 'lucide-react'
 import { ErrorApi, type CotizadorPublico, type EnvioCotizacion, type Horarios, type RespuestaEnvio, type ServicioElegido } from '@/lib/api'
 import { cuando, diaLargo, enlaceCita, horaBonita, hoyCo } from '@/lib/agenda'
-import { armarModelo, calcular, enlaceWhatsapp, esPorPersona, MAXIMO_CANTIDAD, mensajeWhatsapp, MINIMO_DESCUENTO, numeroWhatsapp, paraEnviar, seleccionVacia, type Opcion, type Seleccion } from '@/lib/cotizar'
+import { armarModelo, calcular, cantidadPara, enlaceWhatsapp, esPorNoche, esPorPersona, MAXIMO_CANTIDAD, mensajeWhatsapp, MINIMO_DESCUENTO, MINIMO_GRUPO, numeroWhatsapp, paraEnviar, seleccionVacia, type Asistentes, type Opcion, type Seleccion } from '@/lib/cotizar'
 import { textoSobre } from '@/lib/colores'
 import { cn, correoValido, dinero, dineroCorto } from '@/lib/formato'
 import { Icono } from '@/components/ui/Icono'
@@ -39,10 +39,10 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
   const [busqueda, setBusqueda] = useState('')
   const [cliente, setCliente] = useState({ nombre: '', celular: '', correo: '', direccion: '', nota: '' })
   const [acepta, setAcepta] = useState(false)
-  /** Solo en eventos: para cuándo y para cuántas personas */
-  const [evento, setEvento] = useState({ fecha: '', personas: 0 })
-  const [faltanPersonas, setFaltanPersonas] = useState(false)
-  const campoPersonas = useRef<HTMLInputElement>(null)
+  /** Solo en eventos y turismo: para cuándo, cuántas personas y cuántas noches */
+  const [evento, setEvento] = useState({ fecha: '', personas: 0, noches: 0, ninos: 0 })
+  const [falta, setFalta] = useState<'personas' | 'noches' | null>(null)
+  const campos = useRef<HTMLDivElement>(null)
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
@@ -68,7 +68,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
     else window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [paso])
 
-  const r = calcular(modelo, sel)
+  const r = calcular(modelo, sel, evento)
   const { principal, acento } = datos.marca
   const sobrePrincipal = textoSobre(principal)
   const nombre = datos.nombre || 'El negocio'
@@ -84,20 +84,25 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
   const elegidos: ServicioElegido[] = Object.entries(sel.items).filter(([id, n]) => modelo.opciones[id] && n > 0).map(([id, cantidad]) => ({ id, cantidad }))
   const totalOpciones = Object.keys(modelo.opciones).length
 
-  const esEvento = datos.sector === 'eventos'
+  const esEvento = datos.sector === 'eventos', esViaje = datos.sector === 'turismo'
+  const conAsistentes = esEvento || esViaje
+  const conNoches = esViaje && Object.values(modelo.opciones).some(esPorNoche)
   const poner = (id: string, cantidad: number) => setSel((s) => {
     const n = Math.max(0, Math.min(MAXIMO_CANTIDAD, cantidad))
     const items = { ...s.items }
     if (n) items[id] = n; else delete items[id]
     return { ...s, items }
   })
-  /** Lo que se cobra por persona arranca con los invitados que ya dijo */
-  const alternarOpcion = (o: Opcion) => poner(o.id, sel.items[o.id] ? 0 : esEvento && esPorPersona(o) ? evento.personas || 1 : 1)
-  const ponerPersonas = (personas: number) => {
-    setEvento((e) => ({ ...e, personas }))
-    if (!personas) return
-    setFaltanPersonas(false)
-    setSel((s) => ({ ...s, items: Object.fromEntries(Object.entries(s.items).map(([id, n]) => [id, modelo.opciones[id] && esPorPersona(modelo.opciones[id]) ? personas : n])) }))
+  /** Lo que se cobra por persona o por noche arranca con lo que ya dijo */
+  const alternarOpcion = (o: Opcion) => poner(o.id, sel.items[o.id] ? 0 : conAsistentes ? cantidadPara(o, evento) : 1)
+  const ponerAsistentes = (x: Partial<Asistentes>) => {
+    const e = { ...evento, ...x }
+    setEvento({ ...e, ninos: Math.min(e.ninos, e.personas || e.ninos) })
+    if (falta && e[falta]) setFalta(null)
+    if (!x.personas && !x.noches) return
+    // Solo cambia lo que depende de ese dato: lo demás puede tener una cantidad puesta a mano
+    const depende = (o: Opcion) => (!!x.personas && esPorPersona(o)) || (!!x.noches && esPorNoche(o))
+    setSel((s) => ({ ...s, items: Object.fromEntries(Object.entries(s.items).map(([id, n]) => [id, modelo.opciones[id] && depende(modelo.opciones[id]) ? cantidadPara(modelo.opciones[id], e) : n])) }))
   }
   const alternar = (id: string) => setSel((s) => ({ ...s, si: s.si.includes(id) ? s.si.filter((x) => x !== id) : [...s.si, id] }))
 
@@ -108,12 +113,17 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
     .filter((g) => g.opciones.length)
 
   const siguiente = () => {
-    // Sin los invitados, un menú por persona saldría al precio de uno solo
-    if (paso === 'servicios' && esEvento && !evento.personas && Object.keys(sel.items).some((id) => modelo.opciones[id] && esPorPersona(modelo.opciones[id]))) {
-      setFaltanPersonas(true)
-      campoPersonas.current?.focus()
-      campoPersonas.current?.scrollIntoView({ block: 'center' })
-      return
+    // Sin las personas o las noches, el precio saldría para uno solo
+    if (paso === 'servicios' && conAsistentes) {
+      const elige = (f: (o: Opcion) => boolean) => Object.keys(sel.items).some((id) => modelo.opciones[id] && f(modelo.opciones[id]))
+      const f = !evento.personas && elige(esPorPersona) ? 'personas' : conNoches && !evento.noches && elige(esPorNoche) ? 'noches' : null
+      if (f) {
+        setFalta(f)
+        const campo = campos.current?.querySelector<HTMLInputElement>(`[name=${f}]`)
+        campo?.focus()
+        campo?.scrollIntoView({ block: 'center' })
+        return
+      }
     }
     if (paso === 'servicios') setPaso(modelo.preguntas.length ? 'preguntas' : 'resultado')
     else if (paso === 'preguntas') setPaso('resultado')
@@ -130,7 +140,11 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
 
   const textoCita = momento ? `${diaLargo(momento.fecha)} a las ${horaBonita(momento.hora)}` : null
   // La fecha y los invitados viajan en la nota: le llegan al negocio en la cotización y por WhatsApp
-  const datosEvento = esEvento ? [evento.fecha && `Evento: ${fechaEvento(evento.fecha)}`, evento.personas && `Personas: ${evento.personas}`].filter(Boolean).join(' · ') : ''
+  const datosEvento = conAsistentes ? [
+    evento.fecha && `${esViaje ? 'Viaje' : 'Evento'}: ${fechaEvento(evento.fecha)}`,
+    evento.personas && `Personas: ${evento.personas}${evento.ninos ? ` (${evento.ninos} ${evento.ninos === 1 ? 'niño' : 'niños'})` : ''}`,
+    conNoches && evento.noches && `Noches: ${evento.noches}`,
+  ].filter(Boolean).join(' · ') : ''
   const conEvento = { ...cliente, nota: [datosEvento, cliente.nota.trim()].filter(Boolean).join('\n') }
   const mensaje = mensajeWhatsapp(datos.nombre, r, conEvento, textoCita ? { cuando: textoCita, enlace: cita ? enlaceCita(cita.clave) : null, apartada: !sinCupo } : null)
 
@@ -161,7 +175,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
   async function guardarPrecio() {
     setGuardando(true)
     try {
-      const url = dibujarPrecio({ nombre, principal, acento, rango: r.rango, lineas: r.lineas.map((l) => `${l.cantidad > 1 ? `${l.cantidad} × ` : ''}${l.nombre}`), fecha: hoy() })
+      const url = dibujarPrecio({ nombre, principal, acento, rango: r.rango, lineas: r.lineas.map((l) => `${l.cantidad > 1 ? `${l.cantidad} × ` : ''}${l.nombre}`), fecha: hoy(), rnt: datos.rnt })
       const archivo = new File([await (await fetch(url)).blob()], `precio-${nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.png`, { type: 'image/png' })
       if (navigator.canShare?.({ files: [archivo] })) {
         try { await navigator.share({ files: [archivo], title: `Mi cotización con ${nombre}` }); return } catch { /* canceló: se descarga */ }
@@ -176,7 +190,8 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
     return (
       <div ref={raiz} className="flex min-h-full flex-1 flex-col bg-fondo text-tinta">
         <Portada datos={datos} p={presentacion} alEmpezar={() => setPaso('servicios')} />
-        {datos.marcaKotiza && <HechoConKotiza />}
+        {datos.rnt && <Rnt n={datos.rnt} />}
+      {datos.marcaKotiza && <HechoConKotiza />}
       </div>
     )
   }
@@ -233,23 +248,20 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                 <h2 className="text-xl font-extrabold">¿Qué necesitas?</h2>
                 <p className="mt-1 text-sm text-suave">Elige uno o varios. Puedes cambiar la cantidad.</p>
 
-                {esEvento && (
-                  <div className={cn('mt-4 rounded-2xl border bg-white p-4', faltanPersonas ? 'border-chispa' : 'border-linea')}>
+                {conAsistentes && (
+                  <div ref={campos} className={cn('mt-4 rounded-2xl border bg-white p-4', falta ? 'border-chispa' : 'border-linea')}>
                     <div className="grid grid-cols-2 gap-3">
                       <label className="block min-w-0">
-                        <span className="text-xs font-bold text-suave">Fecha del evento</span>
+                        <span className="text-xs font-bold text-suave">{esViaje ? 'Fecha del viaje' : 'Fecha del evento'}</span>
                         <input type="date" value={evento.fecha} min={hoyCo()} onChange={(e) => setEvento((x) => ({ ...x, fecha: e.target.value }))}
                           className="mt-1.5 h-11 w-full min-w-0 rounded-xl border border-linea bg-white px-3 text-[15px] font-semibold outline-none focus:border-tinta/30" />
                       </label>
-                      <label className="block min-w-0">
-                        <span className="text-xs font-bold text-suave">¿Cuántas personas?</span>
-                        <input ref={campoPersonas} type="text" inputMode="numeric" placeholder="Ej. 80" value={evento.personas || ''} aria-invalid={faltanPersonas}
-                          onChange={(e) => ponerPersonas(Math.min(MAXIMO_CANTIDAD, Number(e.target.value.replace(/\D/g, '').slice(0, 4))))}
-                          className="numeros mt-1.5 h-11 w-full min-w-0 rounded-xl border border-linea bg-white px-3 text-[15px] font-semibold outline-none focus:border-tinta/30" />
-                      </label>
+                      <Numero nombre="personas" etiqueta="¿Cuántas personas?" ejemplo={esViaje ? 'Ej. 4' : 'Ej. 80'} valor={evento.personas} mal={falta === 'personas'} alCambiar={(personas) => ponerAsistentes({ personas })} />
+                      {conNoches && <Numero nombre="noches" etiqueta="¿Cuántas noches?" ejemplo="Ej. 2" max={90} valor={evento.noches} mal={falta === 'noches'} alCambiar={(noches) => ponerAsistentes({ noches })} />}
+                      {modelo.ninos && <Numero nombre="ninos" etiqueta="¿Cuántos son niños?" ejemplo="De 3 a 11 años" max={evento.personas || MAXIMO_CANTIDAD} valor={evento.ninos} alCambiar={(ninos) => ponerAsistentes({ ninos })} />}
                     </div>
-                    {faltanPersonas
-                      ? <p role="alert" className="mt-2.5 text-[13px] font-semibold text-chispa-600">Dinos cuántas personas van para calcular el precio.</p>
+                    {falta
+                      ? <p role="alert" className="mt-2.5 text-[13px] font-semibold text-chispa-600">Dinos cuántas {falta === 'personas' ? 'personas van' : 'noches te quedas'} para calcular el precio.</p>
                       : <p className="mt-2.5 text-[13px] text-suave">Si aún no tienes la fecha, déjala en blanco.</p>}
                   </div>
                 )}
@@ -320,7 +332,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                                   <motion.div className="overflow-hidden" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
                                     transition={{ type: 'spring', stiffness: 380, damping: 32 }}>
                                     <div className="mt-3 flex items-center justify-end gap-2 border-t border-linea/70 pt-3">
-                                      <span className="mr-auto text-xs font-semibold text-suave">Cantidad</span>
+                                      <span className="mr-auto text-xs font-semibold text-suave">{!esViaje ? 'Cantidad' : o.unidad === 'por noche' ? 'Noches × habitaciones' : o.unidad === 'por persona y noche' ? 'Personas × noches' : 'Cantidad'}</span>
                                       <motion.button type="button" whileTap={{ scale: 0.85 }} onClick={() => poner(o.id, n - 1)} aria-label="Menos" className="grid h-8 w-8 place-items-center rounded-full border border-linea bg-white"><Minus size={15} /></motion.button>
                                       <Cantidad n={n} de={o.nombre} alCambiar={(v) => poner(o.id, v)} />
                                       <motion.button type="button" whileTap={{ scale: 0.85 }} onClick={() => poner(o.id, n + 1)} aria-label="Más" className="grid h-8 w-8 place-items-center rounded-full border border-linea bg-white"><Plus size={15} /></motion.button>
@@ -339,6 +351,11 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                 {modelo.descuentos.length > 0 && (
                   <p className="mt-5 rounded-2xl bg-white px-4 py-3 text-[13px] font-semibold text-tinta/80">
                     Desde {MINIMO_DESCUENTO} servicios tienes {Math.abs(modelo.descuentos[0].valor)}% de descuento.
+                  </p>
+                )}
+                {modelo.grupo && (
+                  <p className="mt-5 rounded-2xl bg-white px-4 py-3 text-[13px] font-semibold text-tinta/80">
+                    Si van {MINIMO_GRUPO} personas o más tienen {Math.abs(modelo.grupo.valor)}% de descuento.
                   </p>
                 )}
               </>
@@ -418,7 +435,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                     <motion.button type="button" onClick={() => setPaso('cita')} variants={APARECER} whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}
                       className="flex items-center gap-3 rounded-2xl p-3.5 text-left shadow-tarjeta" style={{ background: `${acento}14`, boxShadow: `0 0 0 2px ${acento}` }}>
                       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl" style={{ background: acento, color: textoSobre(acento) }}><CalendarDays size={18} /></span>
-                      <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Pedir una cita</span><span className="block text-[13px] text-suave">{esEvento ? `Para hablar de tu evento con ${nombre}.` : `Eliges día y hora, y ${nombre} te la confirma.`}</span></span>
+                      <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Pedir una cita</span><span className="block text-[13px] text-suave">{conAsistentes ? `Para hablar de tu ${esViaje ? 'viaje' : 'evento'} con ${nombre}.` : `Eliges día y hora, y ${nombre} te la confirma.`}</span></span>
                       <ArrowRight size={17} className="shrink-0 opacity-50" />
                     </motion.button>
                   )}
@@ -475,7 +492,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                   className={cn(botonPrincipal, 'mx-auto mt-6 max-w-sm')} style={{ background: principal, color: sobrePrincipal }}>
                   Volver a ver mi precio
                 </button>
-                <button type="button" onClick={() => { setSel(seleccionVacia()); setEvento({ fecha: '', personas: 0 }); setPaso('servicios') }}
+                <button type="button" onClick={() => { setSel(seleccionVacia()); setEvento({ fecha: '', personas: 0, noches: 0, ninos: 0 }); setPaso('servicios') }}
                   className="mx-auto mt-4 block text-sm font-bold text-suave underline-offset-4 hover:underline">
                   Hacer otra cotización
                 </button>
@@ -501,7 +518,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                   )}
                   <label className="block">
                     <span className="text-xs font-bold uppercase tracking-[0.12em] text-suave">Algo más que deba saber (opcional)</span>
-                    <textarea value={cliente.nota} onChange={(e) => setCliente((c) => ({ ...c, nota: e.target.value }))} maxLength={esEvento ? 430 : 500} rows={3}
+                    <textarea value={cliente.nota} onChange={(e) => setCliente((c) => ({ ...c, nota: e.target.value }))} maxLength={conAsistentes ? 400 : 500} rows={3}
                       className="mt-1.5 w-full resize-none rounded-2xl border border-linea bg-white px-4 py-3 text-[15px] outline-none focus:border-tinta/30" />
                   </label>
                   <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-white p-3.5 text-[13px] leading-snug text-tinta/80">
@@ -560,7 +577,7 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
                     <Download size={18} /> {guardando ? 'Preparando…' : 'Guardar el precio'}
                   </button>
                 )}
-                <button type="button" onClick={() => { setSel(seleccionVacia()); setAcepta(false); setMomento(null); setCita(null); setEvento({ fecha: '', personas: 0 }); setPaso('servicios') }}
+                <button type="button" onClick={() => { setSel(seleccionVacia()); setAcepta(false); setMomento(null); setCita(null); setEvento({ fecha: '', personas: 0, noches: 0, ninos: 0 }); setPaso('servicios') }}
                   className="mx-auto mt-4 block text-sm font-bold text-suave underline-offset-4 hover:underline">
                   Hacer otra cotización
                 </button>
@@ -604,12 +621,26 @@ export function CotizadorCliente({ datos, modo = 'publico', alEnviar, horarios }
         </div>
       )}
 
+      {datos.rnt && <Rnt n={datos.rnt} />}
       {datos.marcaKotiza && <HechoConKotiza />}
     </div>
   )
 }
 
 const fechaEvento = (iso: string) => new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`))
+
+function Numero({ nombre, etiqueta, ejemplo, valor, max = MAXIMO_CANTIDAD, mal, alCambiar }: {
+  nombre: string; etiqueta: string; ejemplo: string; valor: number; max?: number; mal?: boolean; alCambiar: (n: number) => void
+}) {
+  return (
+    <label className="block min-w-0">
+      <span className="text-xs font-bold text-suave">{etiqueta}</span>
+      <input name={nombre} type="text" inputMode="numeric" placeholder={ejemplo} value={valor || ''} aria-invalid={mal}
+        onChange={(e) => alCambiar(Math.min(max, Number(e.target.value.replace(/\D/g, '').slice(0, 4))))}
+        className="numeros mt-1.5 h-11 w-full min-w-0 rounded-xl border border-linea bg-white px-3 text-[15px] font-semibold outline-none placeholder:font-medium placeholder:text-suave/70 focus:border-tinta/30" />
+    </label>
+  )
+}
 
 /** La cantidad también se puede escribir: nadie llega a 120 tocando "Más". */
 function Cantidad({ n, de, alCambiar }: { n: number; de: string; alCambiar: (n: number) => void }) {
@@ -673,6 +704,9 @@ function Confeti({ colores }: { colores: string[] }) {
     </span>
   )
 }
+
+/** El prestador turístico debe mostrar su número de registro donde se anuncia. */
+const Rnt = ({ n }: { n: string }) => <p className="pt-3 text-center text-[11px] font-semibold text-suave">Registro Nacional de Turismo (RNT) {n}</p>
 
 const HechoConKotiza = () => (
   <a href="https://cyclonet.com.co/kotiza/" target="_blank" rel="noopener noreferrer"
@@ -763,8 +797,8 @@ function Portada({ datos, p, alEmpezar }: { datos: CotizadorPublico; p: NonNulla
 }
 
 /** Imagen del precio (1080 de ancho, alto según los servicios) en los colores del negocio. */
-function dibujarPrecio({ nombre, principal, acento, rango, lineas, fecha }: {
-  nombre: string; principal: string; acento: string; rango: [number, number]; lineas: string[]; fecha: string
+function dibujarPrecio({ nombre, principal, acento, rango, lineas, fecha, rnt }: {
+  nombre: string; principal: string; acento: string; rango: [number, number]; lineas: string[]; fecha: string; rnt?: string | null
 }) {
   const W = 1080, H = 650 + Math.min(lineas.length, 10) * 64 + 160
   const c = document.createElement('canvas')
@@ -786,7 +820,7 @@ function dibujarPrecio({ nombre, principal, acento, rango, lineas, fecha }: {
   for (const l of lineas.slice(0, 9)) { x.fillText(`• ${l}`, 80, y, W - 160); y += 64 }
   if (lineas.length > 9) { x.fillStyle = '#5B6B80'; x.fillText(`y ${lineas.length - 9} más`, 80, y) }
   x.fillStyle = '#5B6B80'; x.font = `600 28px ${fuente}`; x.textAlign = 'center'
-  x.fillText('Hecho con Kotiza · cyclonet.com.co/kotiza', W / 2, H - 60)
+  x.fillText(`${rnt ? `RNT ${rnt} · ` : ''}Hecho con Kotiza · cyclonet.com.co/kotiza`, W / 2, H - 60, W - 80)
   return c.toDataURL('image/png')
 }
 
