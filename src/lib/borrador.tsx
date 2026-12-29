@@ -58,7 +58,7 @@ interface Almacen { activo: string; orden: string[]; negocios: Record<string, Ne
 export const marcaVacia = (): Marca => ({ logo: null, principal: '#132D46', acento: '#08B4D6' })
 
 export const presentacionVacia = (): Presentacion => ({
-  activa: false, titulo: '', texto: '', portada: null, destacados: [], direccion: '', horario: '', boton: '',
+  activa: false, titulo: '', texto: '', portada: null, destacados: [], direccion: '', horario: '', boton: '', rnt: '',
 })
 
 export const borradorVacio = (): Borrador => ({
@@ -132,8 +132,9 @@ const limpiarPresentacion = (p: Presentacion): Presentacion | null => {
     activa: p.activa, titulo: p.titulo.trim().slice(0, 80), texto: p.texto.trim().slice(0, 500), portada: p.portada,
     destacados: p.destacados.map((d) => d.trim().slice(0, 60)).filter(Boolean).slice(0, 4),
     direccion: p.direccion.trim().slice(0, 120), horario: p.horario.trim().slice(0, 120), boton: p.boton.trim().slice(0, 30),
+    rnt: (p.rnt ?? '').replace(/\D/g, '').slice(0, 20),
   }
-  const vacia = !l.titulo && !l.texto && !l.portada && !l.destacados.length && !l.direccion && !l.horario && !l.boton
+  const vacia = !l.titulo && !l.texto && !l.portada && !l.destacados.length && !l.direccion && !l.horario && !l.boton && !l.rnt
   return !l.activa && vacia ? null : l
 }
 

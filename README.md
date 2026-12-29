@@ -7,7 +7,7 @@ El negocio (tenant) configura aquí su cotizador, revisa las cotizaciones de sus
 Hoy tiene:
 
 - **Inicio** (`/`): presentación breve con una cotización de ejemplo animada.
-- **Empezar** (`/empezar`): el negocio elige su sector (salud, mantenimiento, eventos o belleza), sus especialidades y arma su catálogo de **unidades constructivas** con precios sugeridos del mercado que puede ajustar. El borrador se guarda en el navegador mientras no hay cuenta.
+- **Empezar** (`/empezar`): el negocio elige su sector (salud, mantenimiento, eventos, belleza o turismo), sus especialidades y arma su catálogo de **unidades constructivas** con precios sugeridos del mercado que puede ajustar. El borrador se guarda en el navegador mientras no hay cuenta.
 
 - **Backend:** [Backend_Cotizador](https://github.com/ti-cyclonet/Backend_Cotizador) (puerto 4400).
 - **Authoriza:** inicio de sesión y roles del ecosistema (pendiente).

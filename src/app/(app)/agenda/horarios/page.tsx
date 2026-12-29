@@ -137,11 +137,11 @@ export default function PaginaHorarios() {
           </Regla>
         </section>
 
-        {b.sector === 'eventos' ? (
+        {b.sector === 'eventos' || b.sector === 'turismo' ? (
           <section className="flex items-center gap-4 rounded-xl3 border border-white bg-white p-5 shadow-tarjeta">
             <div className="min-w-0 flex-1">
               <h2 className="flex items-center gap-2 text-base font-extrabold"><Timer size={18} className="text-cian-700" /> Cuánto dura la cita</h2>
-              <p className="mt-1 text-[13px] text-suave">En minutos. Es la reunión para hablar del evento, no el evento.</p>
+              <p className="mt-1 text-[13px] text-suave">En minutos. Es la reunión o la llamada para hablar {b.sector === 'turismo' ? 'del viaje, no el viaje' : 'del evento, no el evento'}.</p>
             </div>
             <Minutos etiqueta="Minutos de la cita" valor={c.duracionBase} alCambiar={(n) => poner({ duracionBase: n })} />
           </section>

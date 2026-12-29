@@ -1,11 +1,12 @@
 'use client'
 import { motion } from 'framer-motion'
 import Link from 'next/link'
-import { Check, Copy, Download, Eye, LayoutDashboard, MessageCircle, PencilLine, Share2, Sparkles } from 'lucide-react'
+import { BadgeCheck, Check, Copy, Download, Eye, LayoutDashboard, MessageCircle, PencilLine, Share2, Sparkles } from 'lucide-react'
 import { useCompartir } from '@/lib/compartir'
 import { TarjetaQr } from '@/components/app/TarjetaQr'
 import { useAviso } from '@/components/app/Aviso'
 import { api } from '@/lib/api'
+import { useBorrador } from '@/lib/borrador'
 import { useCarga } from '@/lib/useCarga'
 import { dineroCorto, precioUnidad } from '@/lib/formato'
 import { KSimbolo } from '@/components/marca/Logo'
@@ -26,6 +27,7 @@ export function PasoListo({ sector, especialidades, unidades, alRevisar }: {
     `${sector}|${claveEspecialidades(especialidades)}`,
   )
   const c = useCompartir()
+  const { borrador } = useBorrador()
   const avisar = useAviso()
   const elegidas = (datos?.[1] ?? []).filter((u) => unidades[u.codigo] !== undefined)
   const servicios = elegidas.filter((u) => u.tipo !== 'RECARGO')
@@ -51,6 +53,13 @@ export function PasoListo({ sector, especialidades, unidades, alRevisar }: {
         <b className="text-tinta"><Contador valor={servicios.length} formato={(n) => String(Math.round(n))} /> servicios</b>
         {ajustes > 0 && <> y <b className="text-tinta">{ajustes} {ajustes === 1 ? 'ajuste' : 'ajustes'}</b></>} con precio. Con esto Kotiza arma las cotizaciones.
       </motion.p>
+
+      {sector === 'turismo' && !borrador.presentacion.rnt && (
+        <Link href="/presentacion" className="mx-auto mt-6 flex max-w-md items-center gap-3 rounded-xl2 border border-chispa/30 bg-white p-4 text-left shadow-tarjeta">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-chispa-50 text-chispa-600"><BadgeCheck size={19} /></span>
+          <span className="min-w-0 flex-1 text-sm"><b className="block">Agrega tu RNT</b><span className="text-suave">La ley pide mostrar tu Registro Nacional de Turismo donde te anuncias.</span></span>
+        </Link>
+      )}
 
       {/* Compartir: el QR y el enlace, listos desde ya */}
       <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.8, type: 'spring', stiffness: 160, damping: 20 }}

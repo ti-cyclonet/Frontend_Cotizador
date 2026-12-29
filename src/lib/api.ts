@@ -149,6 +149,8 @@ export interface Presentacion {
   direccion: string
   horario: string
   boton: string
+  /** Registro Nacional de Turismo (solo turismo): se muestra aunque la portada esté apagada */
+  rnt?: string
 }
 
 export interface NegocioApi {
@@ -252,6 +254,8 @@ export interface CotizadorPublico {
   unidades: UnidadPublica[]
   marcaKotiza: boolean
   recibe: boolean
+  /** Registro Nacional de Turismo del negocio */
+  rnt?: string | null
   /** El cliente puede pedir cita al terminar */
   agenda?: boolean
   /** El negocio va hasta donde el cliente: con la cita hace falta la dirección */
