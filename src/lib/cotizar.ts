@@ -9,6 +9,8 @@
  * - RECARGO negativo (descuento): se aplica solo desde 3 servicios.
  * - En eventos lo que se cobra "por persona" toma el número de invitados, y se
  *   cuentan servicios distintos (100 sillas son un servicio, no 100).
+ * - En turismo también cuentan las noches; el descuento de niños rebaja solo
+ *   la parte de los niños, y el de grupo aplica desde 10 personas.
  *
  * Total = (subtotal + recargos fijos) × (1 + recargos en %). El cliente ve
  * un rango aproximado; el negocio confirma el precio final por chat.
@@ -42,13 +44,27 @@ export interface Modelo {
   descuentos: Pregunta[]
   /** Cuenta servicios distintos y no cantidades (eventos) */
   porServicio: boolean
+  /** Solo en turismo: rebaja a los niños y rebaja por ir en grupo */
+  ninos: Pregunta | null
+  grupo: Pregunta | null
 }
 
 /** Desde cuántos servicios aplica un descuento por volumen. */
 export const MINIMO_DESCUENTO = 3
 /** Tope por servicio; el mismo del servidor (MAX_CANTIDAD). */
 export const MAXIMO_CANTIDAD = 5000
-export const esPorPersona = (o: Pick<Opcion, 'unidad'>) => o.unidad === 'por persona'
+/** Desde cuántas personas aplica el descuento de grupo (turismo). */
+export const MINIMO_GRUPO = 10
+/** Descuentos de turismo con regla propia (Backend: prisma/datos/turismo.ts) */
+const NINOS = 'TUR-REC-009', GRUPO = 'TUR-REC-010'
+export const esPorPersona = (o: Pick<Opcion, 'unidad'>) => o.unidad === 'por persona' || o.unidad === 'por persona y noche'
+export const esPorNoche = (o: Pick<Opcion, 'unidad'>) => o.unidad === 'por noche' || o.unidad === 'por persona y noche'
+
+/** Para cuántos es el evento o el viaje; 0 = no lo ha dicho */
+export interface Asistentes { personas: number; noches: number; ninos: number }
+/** Cuántas unidades van de una vez al elegir un servicio en eventos y turismo. */
+export const cantidadPara = (o: Pick<Opcion, 'unidad'>, a: Asistentes) =>
+  Math.min(MAXIMO_CANTIDAD, (esPorPersona(o) ? a.personas || 1 : 1) * (esPorNoche(o) ? a.noches || 1 : 1))
 
 export function armarModelo(c: Pick<CotizadorPublico, 'categorias' | 'unidades' | 'sector'>): Modelo {
   const orden = (slug: string) => { const i = c.categorias.findIndex((x) => x.slug === slug); return i < 0 ? 99 : i }
@@ -81,8 +97,10 @@ export function armarModelo(c: Pick<CotizadorPublico, 'categorias' | 'unidades' 
     grupos,
     opciones: Object.fromEntries(opciones.map((o) => [o.id, o])),
     preguntas: recargos.filter((u) => u.precio > 0).map(aPregunta),
-    descuentos: recargos.filter((u) => u.precio < 0).map(aPregunta),
-    porServicio: c.sector === 'eventos',
+    descuentos: recargos.filter((u) => u.precio < 0 && u.codigo !== NINOS && u.codigo !== GRUPO).map(aPregunta),
+    porServicio: c.sector === 'eventos' || c.sector === 'turismo',
+    ninos: recargos.filter((u) => u.codigo === NINOS && u.precio < 0).map(aPregunta)[0] ?? null,
+    grupo: recargos.filter((u) => u.codigo === GRUPO && u.precio < 0).map(aPregunta)[0] ?? null,
   }
 }
 
@@ -106,17 +124,24 @@ export interface Resultado {
 
 const redondear = (n: number, paso = 1000) => Math.max(0, Math.round(n / paso) * paso)
 
-export function calcular(m: Modelo, s: Seleccion): Resultado {
-  const lineas = Object.entries(s.items)
-    .filter(([id, n]) => m.opciones[id] && n > 0)
-    .map(([id, cantidad]) => { const o = m.opciones[id]; return { nombre: o.nombre, cantidad, precio: o.precio, total: o.precio * cantidad } })
+export function calcular(m: Modelo, s: Seleccion, a?: Asistentes): Resultado {
+  const elegidas = Object.entries(s.items).filter(([id, n]) => m.opciones[id] && n > 0)
+  const lineas = elegidas
+    .map(([id, cantidad]) => { const o = m.opciones[id]; return { nombre: esPorNoche(o) ? `${o.nombre} (${o.unidad})` : o.nombre, cantidad, precio: o.precio, total: o.precio * cantidad } })
   const subtotal = lineas.reduce((t, l) => t + l.total, 0)
   const cantidad = m.porServicio ? lineas.length : lineas.reduce((t, l) => t + l.cantidad, 0)
 
   const activas = [
     ...m.preguntas.filter((p) => s.si.includes(p.id)),
     ...(cantidad >= MINIMO_DESCUENTO ? m.descuentos : []),
+    ...(m.grupo && (a?.personas ?? 0) >= MINIMO_GRUPO ? [m.grupo] : []),
   ]
+  // La rebaja de los niños es sobre su parte de lo que se cobra por persona
+  const porPersona = elegidas.reduce((t, [id, n]) => t + (esPorPersona(m.opciones[id]) ? m.opciones[id].precio * n : 0), 0)
+  if (m.ninos && a?.ninos && a.personas && porPersona) {
+    const parte = porPersona * Math.min(1, a.ninos / a.personas)
+    activas.push({ ...m.ninos, nombre: `${m.ninos.nombre} (${a.ninos})`, modo: 'FIJO', valor: Math.round((parte * m.ninos.valor) / 100) })
+  }
   const fijos = activas.filter((p) => p.modo === 'FIJO').reduce((t, p) => t + p.valor, 0)
   const pct = activas.filter((p) => p.modo === 'PORCENTAJE').reduce((t, p) => t + p.valor, 0)
   const base = subtotal + fijos

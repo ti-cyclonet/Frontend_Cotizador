@@ -2,7 +2,7 @@
 import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Clock, Eye, ImagePlus, LayoutGrid, Loader2, MapPin, Plus, RefreshCw, Sparkles, Trash2, X } from 'lucide-react'
+import { BadgeCheck, Clock, Eye, ImagePlus, LayoutGrid, Loader2, MapPin, Plus, RefreshCw, Sparkles, Trash2, X } from 'lucide-react'
 import { api, type CotizadorPublico } from '@/lib/api'
 import { catalogoListo, useBorrador, type Presentacion } from '@/lib/borrador'
 import { useCuenta } from '@/lib/cuenta'
@@ -44,6 +44,7 @@ export default function PaginaPresentacion() {
         codigo: u.codigo, nombre: u.nombre, resumen: u.resumen, unidad: u.unidad, tipo: u.tipo, modo: u.modo, categoria: u.categoria, precio: b.unidades[u.codigo],
       })),
       marcaKotiza: cuenta?.plan.marcaKotiza ?? false,
+      rnt: b.sector === 'turismo' ? b.presentacion.rnt || null : null,
       recibe: true,
     }
   }, [datos, b, p, cuenta])
@@ -100,6 +101,13 @@ export default function PaginaPresentacion() {
                 className={cn('absolute top-1 h-6 w-6 rounded-full bg-white shadow-tarjeta', p.activa ? 'right-1' : 'left-1')} />
             </button>
           </section>
+
+          {b.sector === 'turismo' && (
+            <section className="rounded-xl3 border border-white bg-white p-5 shadow-tarjeta">
+              <Campo etiqueta="Registro Nacional de Turismo (RNT)" icono={<BadgeCheck size={16} />} valor={p.rnt ?? ''} max={20} numerico marcador="Solo el número" alCambiar={(rnt) => cambiar({ rnt: rnt.replace(/\D/g, '') })} />
+              <p className="mt-2 text-[13px] leading-snug text-suave">La ley pide mostrarlo donde anuncias tus servicios. Lo ponemos al final de tu cotizador, aunque la presentación esté apagada.</p>
+            </section>
+          )}
 
           {/* Foto */}
           <section className="rounded-xl3 border border-white bg-white p-5 shadow-tarjeta">
@@ -206,15 +214,15 @@ export default function PaginaPresentacion() {
   )
 }
 
-function Campo({ etiqueta, valor, alCambiar, max, marcador, icono }: {
-  etiqueta: string; valor: string; alCambiar: (v: string) => void; max: number; marcador?: string; icono?: React.ReactNode
+function Campo({ etiqueta, valor, alCambiar, max, marcador, icono, numerico }: {
+  etiqueta: string; valor: string; alCambiar: (v: string) => void; max: number; marcador?: string; icono?: React.ReactNode; numerico?: boolean
 }) {
   return (
     <label className="block">
       <span className="text-xs font-bold uppercase tracking-[0.12em] text-suave">{etiqueta}</span>
       <span className="mt-1.5 flex h-12 items-center gap-2 rounded-2xl border border-linea px-4 focus-within:border-cian focus-within:ring-4 focus-within:ring-cian/15">
         {icono && <span className="shrink-0 text-suave">{icono}</span>}
-        <input value={valor} onChange={(e) => alCambiar(e.target.value)} maxLength={max} placeholder={marcador}
+        <input value={valor} onChange={(e) => alCambiar(e.target.value)} maxLength={max} placeholder={marcador} inputMode={numerico ? 'numeric' : undefined}
           className="min-w-0 flex-1 bg-transparent text-[15px] font-semibold outline-none placeholder:font-medium placeholder:text-suave/70" />
       </span>
     </label>

@@ -35,6 +35,7 @@ export default function Vista() {
         codigo: u.codigo, nombre: u.nombre, resumen: u.resumen, unidad: u.unidad, tipo: u.tipo, modo: u.modo, categoria: u.categoria, precio: b.unidades[u.codigo],
       })),
       marcaKotiza: cuenta?.plan.marcaKotiza ?? false,
+      rnt: b.sector === 'turismo' ? b.presentacion.rnt || null : null,
       recibe: true,
       agenda: publica?.agenda,
     }
