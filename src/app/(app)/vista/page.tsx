@@ -6,6 +6,7 @@ import { ExternalLink, Eye, LayoutGrid, Palette, RotateCcw, Sparkles } from 'luc
 import { api, publicoApi, type CotizadorPublico } from '@/lib/api'
 import { catalogoListo, useBorrador } from '@/lib/borrador'
 import { useCuenta } from '@/lib/cuenta'
+import { useFotos } from '@/lib/fotos'
 import { useCarga } from '@/lib/useCarga'
 import { claseBoton } from '@/components/ui/Boton'
 import { Cabecera, Vacio } from '@/components/app/Cabecera'
@@ -25,6 +26,8 @@ export default function Vista() {
   // La agenda se guarda aparte: la página pública dice si ya reciben citas
   const { datos: publica } = useCarga(b.slug ? (s) => publicoApi.cotizador(b.slug!, s) : null, `vista-publica-${b.slug}`)
 
+  const fotos = useFotos(b)
+
   const cotizador = useMemo<CotizadorPublico | null>(() => {
     if (!datos) return null
     const [sector, todas] = datos
@@ -32,14 +35,14 @@ export default function Vista() {
       slug: b.slug, nombre: b.negocio, marca: b.marca, whatsapp: b.whatsapp || null, sector: b.sector!, presentacion: b.presentacion,
       categorias: sector.categorias,
       unidades: todas.filter((u) => u.codigo in b.unidades).map((u) => ({
-        codigo: u.codigo, nombre: u.nombre, resumen: u.resumen, unidad: u.unidad, tipo: u.tipo, modo: u.modo, categoria: u.categoria, precio: b.unidades[u.codigo],
+        codigo: u.codigo, nombre: u.nombre, resumen: u.resumen, unidad: u.unidad, tipo: u.tipo, modo: u.modo, categoria: u.categoria, precio: b.unidades[u.codigo], foto: fotos?.fotos[u.codigo],
       })),
       marcaKotiza: cuenta?.plan.marcaKotiza ?? false,
       rnt: b.sector === 'turismo' ? b.presentacion.rnt || null : null,
       recibe: true,
       agenda: publica?.agenda,
     }
-  }, [datos, b, cuenta, publica])
+  }, [datos, b, cuenta, publica, fotos])
 
   if (!listo) return null
 
